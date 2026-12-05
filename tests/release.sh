@@ -169,7 +169,10 @@ check_environment() {
     log "example: VSCODE_COMPAT_VTASK_REPO=\$HOME/dotfiles tests/release.sh <ref>"
     failed=1
   else
-    check_vtask_repo "${vtask_repo}" || failed=1
+    # The probe runs vtask from a temp project, so a relative path must be
+    # made absolute first.
+    VSCODE_COMPAT_VTASK_REPO="$(cd "${vtask_repo}" && pwd)"
+    check_vtask_repo "${VSCODE_COMPAT_VTASK_REPO}" || failed=1
   fi
 
   return "${failed}"
