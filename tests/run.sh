@@ -5,7 +5,7 @@
 # Specs run in parallel: each one has its own temp state and temp project,
 # and the jdtls specs wait on a language server most of the time.
 #
-# Usage: nvim/tests/run.sh [name ...]
+# Usage: tests/run.sh [name ...]
 # Args:
 #   name - spec to run, e.g. "smoke" runs smoke_spec.lua in tests/ or in a
 #          subfolder. All specs when empty.

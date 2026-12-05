@@ -4,9 +4,9 @@
 --
 -- This module does not load nvim-dap.
 --
--- Overseer's own DAP hook is off (dap = false in plugins/tasks.lua): it can
--- wait forever on a failed task. A preLaunchTask that fails, is cancelled
--- or takes too long ends the wait with an error message.
+-- Overseer's own DAP hook must be off (dap = false in the Overseer opts):
+-- it can wait forever on a failed task. A preLaunchTask that fails, is
+-- cancelled or takes too long ends the wait with an error message.
 local vscode = require('vscode_compat')
 local wait_for = require('vscode_compat.integration.wait').wait_for
 

@@ -1,4 +1,4 @@
--- Shared helpers for nvim/tests/*_spec.lua. run.sh puts this directory on
+-- Shared helpers for tests/*_spec.lua. run.sh puts this directory on
 -- package.path, so specs load it with require('helpers').
 local M = {}
 

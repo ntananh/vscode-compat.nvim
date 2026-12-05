@@ -4,7 +4,7 @@
 -- This spec runs the 9 items against the native hook and asserts the result
 -- of v2.1.0. Run it after each Overseer upgrade. When an item changes, the
 -- spec fails: run the gate again, and when all 9 pass, remove the bridge
--- (README, section 5.11 Debug).
+-- (README, section "Removing the bridge").
 --
 -- The spec calls the native listeners directly with fake sessions, so it
 -- needs no debug adapter. A preLaunchTask hook that never resumes nvim-dap
