@@ -13,6 +13,9 @@ local helpers = require('helpers')
 
 local NEXT_NODE_MODULES_ENV = 'VSCODE_NEXT_NODE_MODULES'
 local NEXT_BIN = 'node_modules/next/dist/bin/next'
+-- next dev has the --webpack flag from Next.js 16. An older next exits with
+-- code 1 and does not open the port.
+local NEXT_MIN_MAJOR = 16
 local LOCAL_HOST = '127.0.0.1'
 -- The first request compiles the route, and the compile can be slow.
 local STOP_TIMEOUT_MS = 60000
@@ -79,6 +82,18 @@ local source = vim.env[NEXT_NODE_MODULES_ENV] or ''
 if source == '' or vim.fn.filereadable(vim.fs.joinpath(source, 'next', 'package.json')) ~= 1 then
   helpers.skip(('%s is not a node_modules with next'):format(NEXT_NODE_MODULES_ENV))
 end
+local next_package = vim.json.decode(
+  table.concat(vim.fn.readfile(vim.fs.joinpath(source, 'next', 'package.json')), '\n')
+)
+local next_major = tonumber(next_package.version:match('^(%d+)'))
+assert(
+  next_major and next_major >= NEXT_MIN_MAJOR,
+  ('%s holds next %s, the spec needs next %d or later'):format(
+    NEXT_NODE_MODULES_ENV,
+    next_package.version,
+    NEXT_MIN_MAJOR
+  )
+)
 assert(vim.fn.executable('node') == 1, 'node is not on PATH')
 
 local temp = vim.fn.tempname()

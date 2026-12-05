@@ -458,7 +458,9 @@ Env, all required (a missing one fails the run):
 * `VSCODE_COMPAT_DEBUGPY_ADAPTER`: the debugpy-adapter executable.
 * `VSCODE_COMPAT_JS_DEBUG_ADAPTER`: the js-debug-adapter executable.
 * `VSCODE_COMPAT_TSC`: the `tsc` file that the Chrome TSX spec runs.
-* `VSCODE_NEXT_NODE_MODULES`: the `node_modules` folder that holds `next`.
+* `VSCODE_NEXT_NODE_MODULES`: the `node_modules` folder that holds `next`
+  16 or later. The spec runs `next dev --webpack`, and older versions do
+  not have this flag.
 * `VSCODE_COMPAT_VTASK_REPO`: the dotfiles repo that holds
   `scripts/vtask`.
 
