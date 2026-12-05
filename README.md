@@ -66,16 +66,12 @@ step below.
    nvim-dap config.
 6. Register the debug adapters that your launch configurations use.
 
-The plugin has no remote yet. The `dir` line below points to a local
-checkout. Change this line when the repo is published.
-
 ```lua
 local JS_DEBUG_TYPES = { node = 'pwa-node', chrome = 'pwa-chrome' }
 
 return {
   {
-    -- Change this line when the repo is published.
-    dir = '~/path/to/vscode-compat.nvim',
+    'ntananh/vscode-compat.nvim',
     name = 'vscode-compat.nvim',
     -- plugin/vscode_compat.lua makes :VscodeValidate at startup. It loads
     -- no other module.
