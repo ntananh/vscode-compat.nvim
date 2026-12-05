@@ -1,18 +1,17 @@
 -- The bridge runs preLaunchTask and postDebugTask for launch.json configs.
--- The native Overseer hook (setup dap = true) runs them too, so with both on
--- each preLaunchTask runs twice. The bridge must report that and refuse to
--- run tasks. Overseer can turn its hook on after nvim-dap loads, so the
--- check must run at use time too, not only in setup.
+-- The native Overseer hook (setup dap = true) does not see these tasks: the
+-- deferred config removes the task fields before nvim-dap calls the on_config
+-- listeners. So the bridge always runs them, each one once, and warns once
+-- that the native hook is on. Overseer can turn its hook on after nvim-dap
+-- loads, so the check must run at use time too, not only in setup.
 local helpers = require('helpers')
 
 local TASK_TIMEOUT_MS = 5000
 local ABORT_FIELD = 'vscode_launch_abort'
 local LISTENER_KEY = 'vscode_compat.dap_bridge'
-local CONFLICT_NAME = 'native Overseer DAP hooks'
-local NATIVE_KEY = 'overseer'
+local WARNING_NAME = 'native Overseer DAP hook is on'
 local FIX_HINT = 'dap = false'
-local NOT_ENABLED_HINT = 'not enabled at setup'
-local TOOK_OVER_HINT = 'took over'
+local SETTLE_MS = 500
 
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
 local dap = require('dap')
@@ -26,11 +25,26 @@ vim.notify = function(message, level)
   table.insert(notes, { message = tostring(message), level = level })
 end
 
+---@param level integer
 ---@param pattern string plain text
----@return integer count of notes with an ERROR level that have the text
-local function error_notes(pattern)
+---@return integer count of notes with the level that have the text
+local function notes_at(level, pattern)
   return #vim.tbl_filter(function(note)
-    return note.level == vim.log.levels.ERROR and note.message:find(pattern, 1, true) ~= nil
+    return note.level == level and note.message:find(pattern, 1, true) ~= nil
+  end, notes)
+end
+
+---@return table[] notes at WARN level or above (Overseer sends INFO notes of its own)
+local function problem_notes()
+  return vim.tbl_filter(function(note)
+    return note.level ~= nil and note.level >= vim.log.levels.WARN
+  end, notes)
+end
+
+---@return integer count of notes of the native hook warning, at any level
+local function warning_notes()
+  return #vim.tbl_filter(function(note)
+    return note.message:find(WARNING_NAME, 1, true) ~= nil
   end, notes)
 end
 
@@ -110,86 +124,135 @@ local function log_lines()
   return vim.fn.filereadable(log) == 1 and vim.fn.readfile(log) or {}
 end
 
--- Hook off: the bridge works as before. Without this the refusals below
--- could come from a bridge that never runs.
+-- Calls the on_config listeners of nvim-dap on a prepared config, as
+-- nvim-dap does after the __call of the config.
+---@param prepared table
+---@return table what the native hook saw: its preLaunchTask and postDebugTask
+local function native_saw(prepared)
+  local saw = {}
+  for _, listener in pairs(dap.listeners.on_config) do
+    local seen = listener(prepared)
+    if seen ~= nil then
+      saw = { pre = seen.preLaunchTask, post = seen.postDebugTask }
+    end
+  end
+  return saw
+end
+
+-- Hook off: the bridge works and tells nothing. Without this the cases below
+-- could pass with a bridge that never runs.
 overseer.enable_dap(false)
 clear_bridge_listeners()
+bridge.reset_native_hook_warning_for_test()
 bridge.setup(dap)
 assert(bridge_listeners_on(), 'setup did not enable the bridge with the native hook off')
-assert(#notes == 0, 'setup told a conflict with no conflict: ' .. vim.inspect(notes))
+assert(#problem_notes() == 0, 'setup warned with the hook off: ' .. vim.inspect(notes))
 local ran = prepare('pre')
-assert(ran[ABORT_FIELD] == nil, 'pre aborted with no conflict: ' .. vim.inspect(notes))
+assert(ran[ABORT_FIELD] == nil, 'pre aborted with the hook off: ' .. vim.inspect(notes))
 assert(vim.deep_equal(log_lines(), { 'build' }), 'build log ' .. vim.inspect(log_lines()))
 
--- Hook on after setup (the load order of lazy.nvim can do this): every
--- config with a task must stop before the task runs, else it runs twice.
-vim.fn.delete(log)
-notes = {}
-overseer.enable_dap(true)
-for _, name in ipairs({ 'pre', 'post', 'group' }) do
-  local prepared = prepare(name)
-  assert(prepared[ABORT_FIELD] == dap.ABORT, name .. ' was not refused')
-end
-assert(#log_lines() == 0, 'a task ran with the conflict: ' .. vim.inspect(log_lines()))
--- The user must learn the conflict and the fix from the message.
-assert(error_notes(CONFLICT_NAME) >= 3, 'no conflict notice: ' .. vim.inspect(notes))
-assert(error_notes(FIX_HINT) >= 3, 'the notice has no fix: ' .. vim.inspect(notes))
-
--- A config with no task needs no bridge, so the conflict must not block it.
-notes = {}
-local plain = prepare('plain')
-assert(plain[ABORT_FIELD] == nil, 'plain was refused: ' .. vim.inspect(notes))
-assert(#notes == 0, 'plain told a conflict: ' .. vim.inspect(notes))
-
--- The terminated hook alone also runs postDebugTask natively.
-overseer.enable_dap(false)
-assert(prepare('pre')[ABORT_FIELD] == nil, 'pre refused after the hook went off')
-dap.listeners.after.event_terminated[NATIVE_KEY] = function() end
-assert(prepare('post')[ABORT_FIELD] == dap.ABORT, 'the terminated hook alone was not a conflict')
-dap.listeners.after.event_terminated[NATIVE_KEY] = nil
-
--- Hook on at setup: tell the conflict once and do not enable the bridge
--- listeners. The provider stays, so configs with no task keep working.
+-- Hook on at setup: one WARN, and the listeners are on all the same.
 clear_bridge_listeners()
 vim.fn.delete(log)
 notes = {}
+bridge.reset_native_hook_warning_for_test()
 overseer.enable_dap(true)
 bridge.setup(dap)
-assert(not bridge_listeners_on(), 'setup enabled the bridge with the native hook on')
-assert(error_notes(FIX_HINT) == 1, 'setup must tell the conflict once: ' .. vim.inspect(notes))
+assert(bridge_listeners_on(), 'setup did not register the bridge listeners with the hook on')
 assert(dap.providers.configs['vscode.launch.json'] == bridge.configs, 'the provider is gone')
-assert(prepare('plain')[ABORT_FIELD] == nil, 'plain was refused after setup')
-assert(prepare('pre')[ABORT_FIELD] == dap.ABORT, 'pre ran after setup with the conflict')
-assert(#log_lines() == 0, 'a task ran with the conflict: ' .. vim.inspect(log_lines()))
-
--- The hook was on at setup and went off later. The bridge listeners were
--- never registered, so a task config would run its preLaunchTask but lose
--- its postDebugTask with no message. It must stop before the task runs.
-notes = {}
-overseer.enable_dap(false)
-for _, name in ipairs({ 'pre', 'post', 'group' }) do
-  assert(prepare(name)[ABORT_FIELD] == dap.ABORT, name .. ' ran with no bridge listeners')
-end
-assert(#log_lines() == 0, 'a task ran with no bridge listeners: ' .. vim.inspect(log_lines()))
-assert(error_notes(NOT_ENABLED_HINT) >= 3, 'no restart notice: ' .. vim.inspect(notes))
-assert(error_notes(FIX_HINT) >= 3, 'the notice has no fix: ' .. vim.inspect(notes))
-assert(prepare('plain')[ABORT_FIELD] == nil, 'plain was refused with no bridge listeners')
-
--- A new setup with the hook off enables the bridge again.
+assert(
+  notes_at(vim.log.levels.WARN, WARNING_NAME) == 1,
+  'setup must warn once at WARN level: ' .. vim.inspect(notes)
+)
+assert(
+  notes_at(vim.log.levels.WARN, FIX_HINT) == 1,
+  'the warning has no fix: ' .. vim.inspect(notes)
+)
+assert(#problem_notes() == 1, 'setup sent more than the one warning: ' .. vim.inspect(notes))
 bridge.setup(dap)
-assert(bridge_listeners_on(), 'setup did not enable the bridge with the native hook off')
-assert(prepare('pre')[ABORT_FIELD] == nil, 'pre was refused after a clean setup')
+assert(#problem_notes() == 1, 'a second setup warned again: ' .. vim.inspect(notes))
 
--- The hook turns on after prepare and before the session starts. The
--- native hook takes the postDebugTask, so the bridge must not run it too.
+-- With the hook on, a config with a task runs its task once. The native hook
+-- sees no task on the prepared config, so it cannot run it a second time.
+for _, name in ipairs({ 'pre', 'group' }) do
+  vim.fn.delete(log)
+  local prepared = prepare(name)
+  assert(prepared[ABORT_FIELD] == nil, name .. ' aborted with the hook on: ' .. vim.inspect(notes))
+  local saw = native_saw(prepared)
+  assert(
+    saw.pre == nil and saw.post == nil,
+    name .. ' showed a task to the hook: ' .. vim.inspect(saw)
+  )
+  vim.wait(SETTLE_MS)
+  assert(vim.deep_equal(log_lines(), { 'build' }), name .. ' log ' .. vim.inspect(log_lines()))
+end
+
+-- The postDebugTask runs once, when the session closes, from the bridge.
+vim.fn.delete(log)
 local prepared_post = prepare('post')
-assert(prepared_post[ABORT_FIELD] == nil, 'post aborted with no conflict')
+assert(prepared_post[ABORT_FIELD] == nil, 'post aborted with the hook on')
+local post_saw = native_saw(prepared_post)
+assert(post_saw.pre == nil and post_saw.post == nil, 'the hook saw the post task')
+assert(
+  #log_lines() == 0,
+  'post ran its task before the session ended: ' .. vim.inspect(log_lines())
+)
+local post_session = { config = prepared_post, on_close = {} }
+dap.listeners.before.launch[LISTENER_KEY](post_session, {})
+assert(post_session.on_close[LISTENER_KEY] ~= nil, 'the bridge did not attach the postDebugTask')
+post_session.on_close[LISTENER_KEY]()
+helpers.wait_for(function()
+  return #log_lines() >= 1
+end, TASK_TIMEOUT_MS, 'the postDebugTask did not run')
+vim.wait(SETTLE_MS)
+assert(vim.deep_equal(log_lines(), { 'build' }), 'post log ' .. vim.inspect(log_lines()))
+
+-- A config with no task runs with the hook on, and tells nothing.
+local plain = prepare('plain')
+assert(plain[ABORT_FIELD] == nil, 'plain aborted: ' .. vim.inspect(notes))
+
+-- One warning in total: the setup warning, the launches and the second setup
+-- must not repeat it. Nothing in this run is an ERROR.
+assert(warning_notes() == 1, 'the warning was not once in total: ' .. vim.inspect(notes))
+assert(#problem_notes() == 1, 'a launch added a note: ' .. vim.inspect(notes))
+
+-- The hook turns on after setup and prepare, before the session starts. The
+-- native hook sees no task, so the bridge must own the postDebugTask, and the
+-- first launch of the session tells the hook is on, once.
+overseer.enable_dap(false)
+clear_bridge_listeners()
+bridge.reset_native_hook_warning_for_test()
+bridge.setup(dap)
 notes = {}
+vim.fn.delete(log)
+local late_post = prepare('post')
+assert(late_post[ABORT_FIELD] == nil, 'post aborted with the hook off')
 overseer.enable_dap(true)
-local session = { config = prepared_post, on_close = {} }
+local late_saw = native_saw(late_post)
+assert(
+  late_saw.pre == nil and late_saw.post == nil,
+  'the native hook saw a task on the prepared config: ' .. vim.inspect(late_saw)
+)
+local session = { config = late_post, on_close = {} }
 dap.listeners.before.launch[LISTENER_KEY](session, {})
-assert(session.on_close[LISTENER_KEY] == nil, 'the postDebugTask was attached with the conflict')
-assert(error_notes(TOOK_OVER_HINT) == 1, 'no notice of the takeover: ' .. vim.inspect(notes))
+local bridge_owns = session.on_close[LISTENER_KEY] ~= nil
+local native_owns = late_saw.post ~= nil
+assert(
+  bridge_owns and not native_owns,
+  'the postDebugTask needs exactly one owner, the bridge: bridge='
+    .. tostring(bridge_owns)
+    .. ' native='
+    .. tostring(native_owns)
+)
+assert(
+  notes_at(vim.log.levels.WARN, WARNING_NAME) == 1,
+  'no warning of the late hook: ' .. vim.inspect(notes)
+)
+local second = { config = prepare('post'), on_close = {} }
+dap.listeners.before.launch[LISTENER_KEY](second, {})
+assert(second.on_close[LISTENER_KEY] ~= nil, 'the second session lost its postDebugTask')
+assert(warning_notes() == 1, 'a second launch warned again: ' .. vim.inspect(notes))
+assert(#problem_notes() == 1, 'the late hook case sent other notes: ' .. vim.inspect(notes))
 
 overseer.enable_dap(false)
 bridge.setup(dap)

@@ -6,8 +6,9 @@
 -- counts at once. It resolves the config, runs the preLaunchTask and waits
 -- for it. A config that cannot run, and a preLaunchTask that fails, is
 -- cancelled or takes too long, stops the debug session before the adapter
--- starts. Overseer's own DAP hook must be off (dap = false in the Overseer
--- opts): it can wait forever on a failed task.
+-- starts. Overseer's own DAP hook does not see these tasks, and the tested
+-- setup has it off (dap = false in the Overseer opts): it can wait forever
+-- on a failed task.
 -- Required at use: the nvim-dap config of the user calls M.setup.
 -- The serverReadyAction watcher is in server_ready.lua, which does not
 -- load nvim-dap. This module gives it what needs nvim-dap. The task run is
@@ -44,13 +45,9 @@ local LISTENER_KEY = 'vscode_compat.dap_bridge'
 -- The listener key that overseer.nvim uses for its own preLaunchTask and
 -- postDebugTask hook (setup dap = true).
 local NATIVE_HOOK_KEY = 'overseer'
-local NATIVE_HOOK_CONFLICT = 'The native Overseer DAP hooks are on and run each preLaunchTask '
-  .. 'and postDebugTask a second time. Set dap = false in the Overseer setup opts.'
-local BRIDGE_NOT_ENABLED = 'The bridge was not enabled at setup because the native Overseer '
-  .. 'DAP hook was on. Set dap = false in the Overseer setup opts and restart nvim.'
-local NATIVE_HOOK_TOOK_OVER = 'The native Overseer DAP hook took over the postDebugTask of '
-  .. 'this session after it was prepared, so the bridge does not run it. The preLaunchTask '
-  .. 'may have run twice. Set dap = false in the Overseer setup opts.'
+local NATIVE_HOOK_ON = 'The native Overseer DAP hook is on. It does not see the tasks of the '
+  .. '.vscode configs, so the bridge runs them. The tested setup is dap = false in the '
+  .. 'Overseer setup opts.'
 
 -- The on_close key of a member of a compound with stopAll.
 local STOP_ALL_KEY = LISTENER_KEY .. '.stop_all'
@@ -153,9 +150,9 @@ local function aborted(message)
   return { [ABORT_FIELD] = require('dap').ABORT }
 end
 
--- The one place of the rule: the bridge and the native hook of Overseer must
--- not both run the tasks. Overseer can turn its hook on after setup runs, so
--- the callers ask again at each use.
+-- The one place of the rule: whether the native hook of Overseer is on.
+-- Overseer can turn its hook on after setup runs, so the callers ask again at
+-- each use.
 ---@return boolean
 local function native_hook_active()
   local listeners = require('dap').listeners
@@ -163,21 +160,21 @@ local function native_hook_active()
     or listeners.after.event_terminated[NATIVE_HOOK_KEY] ~= nil
 end
 
--- Set by M.setup. The listeners give the bridge its postDebugTask, so a
--- bridge without them must not run a task: the preLaunchTask would run and
--- the postDebugTask would be lost with no message.
-local bridge_enabled = false
+-- Set when the warning about the native hook was sent. One warning for each
+-- nvim session, so setup and later launches do not repeat it.
+local native_hook_warned = false
 
--- Why the bridge must not run a task now, or nil when it can.
----@return string?
-local function task_refusal()
-  if native_hook_active() then
-    return NATIVE_HOOK_CONFLICT
+---Lets the warning about the native hook go out again. Only for specs.
+function M.reset_native_hook_warning_for_test()
+  native_hook_warned = false
+end
+
+local function warn_native_hook_once()
+  if native_hook_warned or not native_hook_active() then
+    return
   end
-  if not bridge_enabled then
-    return BRIDGE_NOT_ENABLED
-  end
-  return nil
+  native_hook_warned = true
+  vim.notify(NATIVE_HOOK_ON, vim.log.levels.WARN, { title = NOTIFY_TITLE })
 end
 
 -- The file and the line of the window that shows bufnr, for ${file} and
@@ -303,12 +300,6 @@ local function prepare(root, name, editor, group)
     end
   end
 
-  -- A config with no task needs no bridge, so only a task config is
-  -- refused. Refusing before the task runs prevents a second run.
-  local refusal = (entry.pre_launch_task or entry.post_debug_task) and task_refusal()
-  if refusal then
-    return aborted(('launch %s: %s'):format(name, refusal))
-  end
   if entry.pre_launch_task then
     local task_err =
       require('vscode_compat.integration.dap_bridge').run_pre_launch(root, entry.pre_launch_task)
@@ -680,10 +671,6 @@ local function start_compound(root, name, editor, group)
     end
   end
 
-  local refusal = type(compound.preLaunchTask) == 'string' and task_refusal()
-  if refusal then
-    return aborted(('compound %s: %s'):format(name, refusal))
-  end
   if type(compound.preLaunchTask) == 'string' then
     local task_err =
       require('vscode_compat.integration.dap_bridge').run_pre_launch(root, compound.preLaunchTask)
@@ -751,12 +738,11 @@ local function attach_session(session)
     pending.settle()
   end
 
-  if pending.post_debug_task and native_hook_active() then
-    -- The hook came on after prepare. Both hooks would run the task, so the
-    -- bridge does not attach it. The preLaunchTask ran in prepare, before
-    -- this check, so the native hook may have run it a second time.
-    notify_failure(NATIVE_HOOK_TOOK_OVER)
-  elseif pending.post_debug_task then
+  if pending.post_debug_task then
+    -- The deferred config clears the task fields before nvim-dap calls the
+    -- on_config listeners, so the native hook does not see this task. The
+    -- bridge attaches it, also when the hook came on after setup.
+    warn_native_hook_once()
     require('vscode_compat.integration.dap_bridge').attach_post_debug(
       session,
       pending.root,
@@ -809,19 +795,14 @@ function M.configs(bufnr)
   return configs
 end
 
----Puts this provider in place of the launch.json provider of nvim-dap. With
----the native Overseer hooks on, it tells the conflict and leaves the
----listeners off, so a config with no task still runs and a config with a
----task is refused at its start.
+---Puts this provider in place of the launch.json provider of nvim-dap and
+---registers the listeners of the bridge. With the native Overseer hook on, it
+---warns once, as the hook does not see the tasks of these configs.
 ---@param dap table the nvim-dap module
 function M.setup(dap)
   dap.providers.configs[NVIM_DAP_PROVIDER] = nil
   dap.providers.configs[PROVIDER] = M.configs
-  bridge_enabled = not native_hook_active()
-  if not bridge_enabled then
-    notify_failure(NATIVE_HOOK_CONFLICT)
-    return
-  end
+  warn_native_hook_once()
   for _, request in ipairs({ 'launch', 'attach' }) do
     dap.listeners.before[request][LISTENER_KEY] = attach_session
   end

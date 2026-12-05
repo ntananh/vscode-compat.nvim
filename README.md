@@ -52,8 +52,9 @@ The install recipe is `tests/fresh/init.lua`. A user config must do each
 step below.
 
 1. Set `dap = false` in the Overseer opts. Overseer v2.1.0 has its own
-   `preLaunchTask` hook, and it is on by default. With both hooks on, each
-   task runs twice. See "Conflict with the native Overseer hooks".
+   `preLaunchTask` hook, and it is on by default. The plugin works with
+   the hook on, but warns once. See "Conflict with the native Overseer
+   hooks".
 2. Set `disable_template_modules = { 'overseer.template.vscode' }` in the
    Overseer opts. Without it, Overseer reads `tasks.json` too, and each
    task shows twice.
@@ -93,8 +94,10 @@ return {
   },
   {
     'mfussenegger/nvim-dap',
+    -- The tested commits. See "Requirements and tested versions".
+    commit = 'cfa2d58',
     lazy = true,
-    dependencies = { 'mfussenegger/nvim-dap-python' },
+    dependencies = { { 'mfussenegger/nvim-dap-python', commit = '1808458' } },
     config = function()
       local dap = require('dap')
 
@@ -330,39 +333,25 @@ time you pick a configuration. The configuration runs as in VS Code:
 ## Conflict with the native Overseer hooks
 
 Overseer v2.1.0 has its own `preLaunchTask` and `postDebugTask` hooks. They
-are on by default (`dap = true`). If they are on with the bridge, each task
-runs twice. The plugin checks for this and does not run its bridge when the
-native hooks are on. The check looks for the Overseer listeners `on_config`
-and `after.event_terminated` in nvim-dap.
+are on by default (`dap = true`). The native hooks do not see the tasks of
+the configurations of this plugin: the plugin removes `preLaunchTask` and
+`postDebugTask` from a configuration when it resolves it, and nvim-dap
+calls the `on_config` listeners of Overseer after that. So the bridge runs
+each task, and each task runs once. The plugin does not refuse a
+configuration or a compound when the native hooks are on.
 
-When the native hooks are on at setup:
+The plugin checks for the hook with the Overseer listeners `on_config` and
+`after.event_terminated` in nvim-dap. It checks at setup and again when a
+session with a `postDebugTask` starts, because Overseer can turn its hook on
+after setup. When the hook is
+on, the plugin shows one warning notice (WARN level) for each nvim session.
+The notice says that the hook does not see the tasks and that the tested
+setup is `dap = false`.
 
-* `require('vscode_compat.integration.dap').setup(dap)` shows an error
-  notice and does not register the bridge listeners. The notice tells you
-  to set `dap = false` in the Overseer opts.
-* A launch configuration with a `preLaunchTask` or a `postDebugTask` is
-  refused at its start, and no task runs. A compound with a
-  `preLaunchTask` is refused too. The error tells you to set `dap = false`
-  and, when the bridge was not enabled at setup, to restart nvim.
-* A configuration with no task still works, because it needs no bridge.
-  The launch.json picker stays in place.
-
-The plugin checks again at each start, because Overseer can turn its hook
-on after setup:
-
-* If the hook goes on after setup, a configuration with a task is refused
-  as above.
-* If the hook goes on after the configuration is prepared and before the
-  session starts, the plugin does not attach the `postDebugTask`. It shows
-  an error notice. The `preLaunchTask` ran before this check, so it may
-  have run twice.
-* If the hook was on at setup and goes off later, the bridge listeners are
-  not registered, so a configuration with a task is still refused. Restart
-  nvim to enable the bridge.
-
-The fix is `dap = false` in the Overseer opts, then a restart of nvim.
-The spec `tests/integration/vscode_bridge_conflict_spec.lua` checks this
-behavior.
+`dap = false` in the Overseer opts is still the tested setup and the
+recommended one. Then only one hook exists, and the Overseer hook, which
+can wait forever on a failed task, is not in the way. The spec
+`tests/integration/vscode_bridge_conflict_spec.lua` checks this behavior.
 
 ## Known limits and unsupported features
 

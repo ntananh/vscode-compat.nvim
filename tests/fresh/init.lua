@@ -71,7 +71,7 @@ require('lazy').setup({
     opts = {
       -- Overseer's own tasks.json reader would add each task a second time.
       disable_template_modules = { 'overseer.template.vscode' },
-      -- The native DAP hook would run preLaunchTask a second time.
+      -- The tested setup: the bridge is the only DAP hook.
       dap = false,
     },
     config = function(_, opts)
