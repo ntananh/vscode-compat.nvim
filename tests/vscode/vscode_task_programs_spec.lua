@@ -22,6 +22,11 @@ vim.fn.writefile(
     { "label": "Tool: Run", "type": "process", "command": "${workspaceFolder}/bin/my tool", "group": "none" },
     { "label": "Quoted: Run", "type": "shell", "command": "'./my build.sh' --fast", "group": "development" },
     { "label": "Mac: Run", "type": "shell", "command": "make", "osx": { "command": "gmake" }, "group": "rebuild" },
+    { "label": "Env: Run", "type": "shell",
+      "command": "set -a && . ./.env && set +a && ./mvnw spring-boot:run" },
+    { "label": "Port: Run", "type": "shell", "command": "PORT=8080 ./mvnw spring-boot:run" },
+    { "label": "Web: Run", "type": "shell", "command": "cd frontend || exit 1; pnpm dev" },
+    { "label": "Cd: Only", "type": "shell", "command": "cd frontend" },
     { "label": "Blank: Run", "type": "shell", "command": "   " },
     { "label": "Dir: Run", "type": "process", "command": "${workspaceFolder}/" },
     { "label": "Development: Start", "dependsOn": ["Backend: Run", "Python: Run"] },
@@ -50,6 +55,14 @@ local expected = {
   -- VS Code drops a group it does not know, and the task stays.
   { label = 'Quoted: Run', program = 'my build.sh' },
   { label = 'Mac: Run', program = IS_MAC and 'gmake' or 'make', group = 'rebuild' },
+  -- The shell setup before the program, such as set, a source of .env,
+  -- cd or a variable for the command, is not the program. A command after
+  -- || runs only when the one before fails, so it is not the program.
+  { label = 'Env: Run', program = 'mvnw' },
+  { label = 'Port: Run', program = 'mvnw' },
+  { label = 'Web: Run', program = 'pnpm' },
+  -- A line of only setup shows its first word, as that is what runs.
+  { label = 'Cd: Only', program = 'cd' },
   -- A blank command or a folder path names no program. The pick still
   -- runs the task and tells why it fails.
   { label = 'Blank: Run' },

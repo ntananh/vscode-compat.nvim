@@ -462,10 +462,85 @@ end
 
 -- The quotes that can hold the first word of a shell command line.
 local WORD_QUOTES = { ["'"] = true, ['"'] = true }
+-- Commands that prepare the shell for the program, such as a source of
+-- .env. The picker shows the program after them.
+local SHELL_SETUP = {
+  ['.'] = true,
+  cd = true,
+  export = true,
+  set = true,
+  source = true,
+  unset = true,
+}
+-- A word such as PORT=8080 sets a variable for the command after it.
+local ASSIGNMENT_PATTERN = '^[%a_][%w_]*='
+
+-- The first word of a shell command, maybe in quotes, and the text after it.
+---@param text string trimmed command
+---@return string word, string rest
+local function first_word(text)
+  local quote = text:sub(1, 1)
+  if WORD_QUOTES[quote] then
+    -- A quote with no end holds the rest of the line.
+    local word = text:match('^' .. quote .. '([^' .. quote .. ']*)')
+    return word, vim.trim(text:sub(#word + 3))
+  end
+  local word = text:match('^%S+') or ''
+  return word, vim.trim(text:sub(#word + 1))
+end
+
+local SHELL_SEPARATORS = { '&&', '||', ';' }
+
+-- The commands of a shell command line, split at &&, || and ;. A command
+-- after || runs only when the one before fails, so it is not in the list.
+-- The split does not read quotes.
+---@param line string
+---@return string[]
+local function shell_commands(line)
+  local commands = {}
+  local rest = line
+  local is_fallback = false
+  while true do
+    local from, separator
+    for _, candidate in ipairs(SHELL_SEPARATORS) do
+      local at = rest:find(candidate, 1, true)
+      if at and (not from or at < from) then
+        from, separator = at, candidate
+      end
+    end
+    if not is_fallback then
+      table.insert(commands, vim.trim(from and rest:sub(1, from - 1) or rest))
+    end
+    if not from then
+      return commands
+    end
+    is_fallback = separator == '||'
+    rest = rest:sub(from + #separator)
+  end
+end
+
+-- The program of a shell command line, after the setup before it. For
+-- "set -a && . ./.env && ./mvnw run" and "PORT=8080 ./mvnw run" it is
+-- ./mvnw. A line of only setup gives its first word.
+---@param line string trimmed command line
+---@return string
+local function shell_program(line)
+  for _, command in ipairs(shell_commands(line)) do
+    local word, rest = first_word(command)
+    while word:match(ASSIGNMENT_PATTERN) and rest ~= '' do
+      word, rest = first_word(rest)
+    end
+    if word ~= '' and not SHELL_SETUP[word] and not word:match(ASSIGNMENT_PATTERN) then
+      return word
+    end
+  end
+  return (first_word(line))
+end
 
 -- The file name of the program that a task starts, for the picker. A
 -- process command is one path. A shell command line starts with the
--- program, maybe in quotes. A {value, quoting} command is one word.
+-- program, maybe in quotes and after setup. A {value, quoting} command is
+-- one word.
 ---@param command vscode_launch.Command?
 ---@return string? program nil when the task has no command
 local function program_of(command)
@@ -476,12 +551,7 @@ local function program_of(command)
   local line = vim.trim(command_value(command.name))
   local path = line
   if command.runtime == TASK_TYPE.SHELL and type(command.name) == 'string' then
-    local quote = line:sub(1, 1)
-    if WORD_QUOTES[quote] then
-      path = line:match('^' .. quote .. '([^' .. quote .. ']*)') or line
-    else
-      path = line:match('^%S+') or ''
-    end
+    path = shell_program(line)
   end
   -- A folder path, such as ${workspaceFolder}/, names no program.
   local name = vim.fs.basename(path)
