@@ -4,8 +4,8 @@
 -- https://github.com/microsoft/vscode-java-debug/blob/e6b7ad9c71c1e60cb4277265a0a569c0297a018a/src/configurationProvider.ts
 -- mergeEnvFile (line 185) merges the files, readEnvFile (line 851) reads one
 -- file. readEnvFile parses with the dotenv package, which package.json pins
--- at ^17.4.2. The parser is in config.vscode.dotenv.
-local dotenv = require('config.vscode.dotenv')
+-- at ^17.4.2. The parser is in vscode_compat.dotenv.
+local dotenv = require('vscode_compat.dotenv')
 
 local M = {}
 

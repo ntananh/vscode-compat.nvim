@@ -1,7 +1,7 @@
 -- JavaScript and TypeScript debug through .vscode/launch.json with the real
 -- js-debug adapter from Mason, node and the Chrome of the system. The
 -- js_launch and js_attach specs start the configs of lua/js/debug.lua. This
--- spec starts the configs of launch.json through the config.vscode provider,
+-- spec starts the configs of launch.json through the vscode_compat provider,
 -- as a user does with the picker of nvim-dap.
 -- (a) A pwa-node launch of a TypeScript program compiled with a source map.
 -- (b) A pwa-chrome launch of a TSX page that a local static server serves.
@@ -130,7 +130,7 @@ compile(page_tsx)
 vim.cmd.cd(project)
 
 local dap = require('dap')
-local provider = require('config.vscode.integration.dap')
+local provider = require('vscode_compat.integration.dap')
 
 -- The config of launch.json that the provider gives to the picker.
 ---@param bufnr integer

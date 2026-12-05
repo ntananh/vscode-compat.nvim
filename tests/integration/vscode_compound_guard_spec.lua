@@ -6,13 +6,13 @@ local helpers = require('helpers')
 
 local TASK_TIMEOUT_MS = 5000
 local ABORT_FIELD = 'vscode_launch_abort'
-local LISTENER_KEY = 'config.vscode.dap_bridge'
+local LISTENER_KEY = 'vscode_compat.dap_bridge'
 local REFUSAL = 'still runs'
 local SHORT_START_TIMEOUT_MS = 100
 
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
 local dap = require('dap')
-local bridge = require('config.vscode.integration.dap')
+local bridge = require('vscode_compat.integration.dap')
 
 vim.env.SHELL = '/bin/sh'
 

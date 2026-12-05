@@ -2,7 +2,7 @@
 -- A preLaunchTask of that kind is ready when a line of its output matches
 -- background.endsPattern of its problemMatcher, as in VS Code.
 local helpers = require('helpers')
-local tasks = require('config.vscode.tasks')
+local tasks = require('vscode_compat.tasks')
 
 ---@param task_list table[]
 ---@return string project
@@ -103,7 +103,7 @@ end
 -- The block of this OS in a task can set its own problemMatcher, also its
 -- endsPattern. It wins over the plain one, as in VS Code.
 do
-  local os_key = assert(require('config.vscode.platform').os_key())
+  local os_key = assert(require('vscode_compat.platform').os_key())
   local project = make_project({
     {
       label = 'os',

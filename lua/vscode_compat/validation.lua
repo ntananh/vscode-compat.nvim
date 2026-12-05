@@ -1,12 +1,12 @@
 -- Checks tasks.json and launch.json before a run: each problem that stops a
 -- start, with its line in the file. Nothing runs and nothing is asked.
-local adapters = require('config.vscode.adapters')
-local java_adapter = require('config.vscode.adapters.java')
-local launch = require('config.vscode.launch')
-local loader = require('config.vscode.loader')
-local tasks = require('config.vscode.tasks')
-local variables = require('config.vscode.variables')
-local workspace = require('config.vscode.workspace')
+local adapters = require('vscode_compat.adapters')
+local java_adapter = require('vscode_compat.adapters.java')
+local launch = require('vscode_compat.launch')
+local loader = require('vscode_compat.loader')
+local tasks = require('vscode_compat.tasks')
+local variables = require('vscode_compat.variables')
+local workspace = require('vscode_compat.workspace')
 
 local M = {}
 

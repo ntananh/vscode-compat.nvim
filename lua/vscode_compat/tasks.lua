@@ -1,10 +1,10 @@
 -- Reads the tasks of .vscode/tasks.json into the form that VS Code keeps
 -- after it loads the file, with the file defaults and the block of this OS
 -- applied. A task that cannot run keeps the reason in its err field.
-local loader = require('config.vscode.loader')
-local platform = require('config.vscode.platform')
-local variables = require('config.vscode.variables')
-local workspace = require('config.vscode.workspace')
+local loader = require('vscode_compat.loader')
+local platform = require('vscode_compat.platform')
+local variables = require('vscode_compat.variables')
+local workspace = require('vscode_compat.workspace')
 
 local M = {}
 

@@ -2,8 +2,8 @@
 -- that runs it. VS Code finds the debugger by the type of the configuration,
 -- and nvim-dap finds the adapter by the same field, so most types only need
 -- a check that an adapter exists here.
-local dotenv = require('config.vscode.dotenv')
-local platform = require('config.vscode.platform')
+local dotenv = require('vscode_compat.dotenv')
+local platform = require('vscode_compat.platform')
 
 local M = {}
 
@@ -73,7 +73,7 @@ end
 -- dap-python registers python, and debugpy as another name of it.
 ---@type table<string, VscodeAdapterEntry>
 local REGISTRY = {
-  java = { adapter = 'java', transform = require('config.vscode.adapters.java').resolve },
+  java = { adapter = 'java', transform = require('vscode_compat.adapters.java').resolve },
   python = { adapter = 'python', transform = python_launch },
   debugpy = { adapter = 'python', transform = python_launch },
   ['pwa-node'] = { adapter = 'pwa-node', transform = node_workspace },

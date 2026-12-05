@@ -4,10 +4,10 @@
 -- The file can run shell commands, so nvim reads it only after the user
 -- trusts it (:trust). A wrong field stops the task with the reason: a task
 -- without the settings the project needs fails later, far from the cause.
-local tasks = require('config.vscode.tasks')
-local validation = require('config.vscode.validation')
-local variables = require('config.vscode.variables')
-local workspace = require('config.vscode.workspace')
+local tasks = require('vscode_compat.tasks')
+local validation = require('vscode_compat.validation')
+local variables = require('vscode_compat.variables')
+local workspace = require('vscode_compat.workspace')
 
 local M = {}
 

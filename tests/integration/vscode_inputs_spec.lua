@@ -11,12 +11,12 @@ local CANCEL = {}
 
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
 local dap = require('dap')
-local bridge = require('config.vscode.integration.dap')
-local variables = require('config.vscode.variables')
-local launch = require('config.vscode.launch')
-local variables = require('config.vscode.variables')
-local vscode = require('config.vscode')
-local vscode_overseer = require('config.vscode.integration.overseer')
+local bridge = require('vscode_compat.integration.dap')
+local variables = require('vscode_compat.variables')
+local launch = require('vscode_compat.launch')
+local variables = require('vscode_compat.variables')
+local vscode = require('vscode_compat')
+local vscode_overseer = require('vscode_compat.integration.overseer')
 
 vim.env.SHELL = '/bin/sh'
 

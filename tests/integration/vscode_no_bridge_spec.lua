@@ -2,7 +2,7 @@
 -- dap_bridge.lua. The bridge is temporary: it holds only the preLaunchTask
 -- and the postDebugTask, and it goes when Overseer does this natively. A
 -- config with neither task must run with the bridge unavailable.
-package.preload['config.vscode.integration.dap_bridge'] = function()
+package.preload['vscode_compat.integration.dap_bridge'] = function()
   error('the bridge was loaded')
 end
 
@@ -10,13 +10,13 @@ local helpers = require('helpers')
 
 local TIMEOUT_MS = 5000
 local ABORT_FIELD = 'vscode_launch_abort'
-local LISTENER_KEY = 'config.vscode.dap_bridge'
+local LISTENER_KEY = 'vscode_compat.dap_bridge'
 local ANSWER = 'staging'
 local READY_LINE = 'Server listening on port 3000'
 
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
 local dap = require('dap')
-local dap_integration = require('config.vscode.integration.dap')
+local dap_integration = require('vscode_compat.integration.dap')
 
 local notes = {}
 vim.notify = function(message)
@@ -97,6 +97,6 @@ assert(
 )
 
 assert(
-  package.loaded['config.vscode.integration.dap_bridge'] == nil,
+  package.loaded['vscode_compat.integration.dap_bridge'] == nil,
   'the bridge was loaded by a config with no task'
 )

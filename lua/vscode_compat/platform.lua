@@ -1,6 +1,6 @@
 -- The OS of nvim and the block of a task or a launch configuration that VS
 -- Code reads on it.
-local loader = require('config.vscode.loader')
+local loader = require('vscode_compat.loader')
 
 local M = {}
 

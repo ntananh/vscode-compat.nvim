@@ -2,7 +2,7 @@
 -- uses. A wrong or untrusted file must stop the task with the reason, never
 -- run it without the settings.
 local helpers = require('helpers')
-local vscode = require('config.vscode')
+local vscode = require('vscode_compat')
 
 -- VS Code runs a shell task in the shell of the user. A fixed shell keeps
 -- the exact lines below the same on each machine.
@@ -699,7 +699,7 @@ end
 -- A task has no window, so expand must keep ${file} as unsupported. Only
 -- expand_in_editor takes it, with a file.
 do
-  local variables = require('config.vscode.variables')
+  local variables = require('vscode_compat.variables')
   local expanded, err = variables.expand('/root', '${file}', 'field')
   assert(
     expanded == nil and err == 'field: variable ${file} is not supported',

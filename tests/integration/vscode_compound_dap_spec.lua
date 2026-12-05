@@ -52,7 +52,7 @@ vim.cmd.cd(project)
 local buf = helpers.edit(vim.fs.joinpath(project, 'server.py'))
 
 local dap = require('dap')
-local bridge = require('config.vscode.integration.dap')
+local bridge = require('vscode_compat.integration.dap')
 
 ---@param name string
 ---@return table

@@ -4,9 +4,9 @@
 -- events, as nvim-dap does, and stubs the actions.
 require('lazy').load({ plugins = { 'nvim-dap' } })
 local dap = require('dap')
-local server_ready = require('config.vscode.integration.server_ready')
-local dap_integration = require('config.vscode.integration.dap')
-local launch = require('config.vscode.launch')
+local server_ready = require('vscode_compat.integration.server_ready')
+local dap_integration = require('vscode_compat.integration.dap')
+local launch = require('vscode_compat.launch')
 
 -- The watcher gets its nvim-dap calls from integration/dap.lua, so the spec
 -- uses the same hooks with a stub that records the started configs.

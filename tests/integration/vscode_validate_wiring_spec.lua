@@ -7,7 +7,7 @@
 local helpers = require('helpers')
 
 local ADAPTER_ERROR = 'type java has no adapter registered in nvim-dap'
-local NO_LOAD = { 'overseer', 'config.vscode.integration.overseer' }
+local NO_LOAD = { 'overseer', 'vscode_compat.integration.overseer' }
 
 local load_attempts = {}
 for _, module in ipairs(NO_LOAD) do
@@ -35,12 +35,12 @@ vim.cmd.cd(project)
 -- makes it without the reader of the files: every start of nvim pays for
 -- what startup loads.
 assert(vim.fn.exists(':VscodeValidate') == 2, 'startup did not create :VscodeValidate')
-assert(package.loaded['config.vscode'] == nil, 'startup loaded the reader of the files')
+assert(package.loaded['vscode_compat'] == nil, 'startup loaded the reader of the files')
 
 vim.cmd('VscodeValidate')
 assert(#load_attempts == 0, 'no bang loaded ' .. table.concat(load_attempts, ', '))
 assert(#vim.fn.getqflist() == 0, 'no bang ' .. vim.inspect(vim.fn.getqflist()))
-assert(package.loaded['config.vscode.integration.dap'] == nil, 'no bang loaded the dap integration')
+assert(package.loaded['vscode_compat.integration.dap'] == nil, 'no bang loaded the dap integration')
 
 vim.cmd('VscodeValidate!')
 assert(#load_attempts == 0, 'bang loaded ' .. table.concat(load_attempts, ', '))
@@ -53,10 +53,10 @@ assert(
 -- The task integration does not refer to nvim-dap, not even lazily.
 local overseer_source = table.concat(
   vim.fn.readfile(
-    vim.api.nvim_get_runtime_file('lua/config/vscode/integration/overseer.lua', false)[1]
+    vim.api.nvim_get_runtime_file('lua/vscode_compat/integration/overseer.lua', false)[1]
   ),
   '\n'
 )
-for _, name in ipairs({ 'config.vscode.integration.dap', "require('dap')" }) do
+for _, name in ipairs({ 'vscode_compat.integration.dap', "require('dap')" }) do
   assert(not overseer_source:find(name, 1, true), 'integration/overseer.lua refers to ' .. name)
 end

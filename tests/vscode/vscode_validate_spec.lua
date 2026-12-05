@@ -2,7 +2,7 @@
 -- each ${env:NAME} that is not set. VS Code gives an empty string for an
 -- unset name, and so does a run here, so a typo in a name only shows here.
 local helpers = require('helpers')
-local vscode = require('config.vscode')
+local vscode = require('vscode_compat')
 
 vim.env.SHELL = '/bin/sh'
 vim.env.VALIDATE_SET = 'yes'
@@ -345,7 +345,7 @@ assert(
 -- The block of this OS in a task can set its own problemMatcher. It wins
 -- over the plain one and over the one at the top of the file
 -- (fromWithOsConfig). The block of another OS does not count.
-local os_key = assert(require('config.vscode.platform').os_key())
+local os_key = assert(require('vscode_compat.platform').os_key())
 local other_os_key = os_key == 'windows' and 'linux' or 'windows'
 local os_project, os_path = make_raw_project({
   '{"version": "2.0.0", "problemMatcher": "$tsc", "tasks": [',

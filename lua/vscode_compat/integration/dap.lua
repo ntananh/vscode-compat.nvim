@@ -13,7 +13,7 @@
 -- load nvim-dap. This module gives it what needs nvim-dap. The task run is
 -- in dap_bridge.lua, which is temporary: it is required only where a
 -- preLaunchTask or a postDebugTask is used.
-local vscode = require('config.vscode')
+local vscode = require('vscode_compat')
 
 local M = {}
 
@@ -39,14 +39,14 @@ local COMPOUND_FIELD = '__vscode_compound'
 -- The listener key in nvim-dap, and the on_close key of a session. It is
 -- the same string as LISTENER_KEY in dap_bridge.lua: the bridge is not
 -- loaded here, so a config with no task does not need it.
-local LISTENER_KEY = 'config.vscode.dap_bridge'
+local LISTENER_KEY = 'vscode_compat.dap_bridge'
 
 -- The on_close key of a member of a compound with stopAll.
 local STOP_ALL_KEY = LISTENER_KEY .. '.stop_all'
 
 -- The key of the listener and of on_close that stop the session which a
 -- serverReadyAction started. The session id makes it unique.
-local CHILD_KEY = 'config.vscode.server_ready.child.'
+local CHILD_KEY = 'vscode_compat.server_ready.child.'
 
 -- The members of a compound that run, for stopAll. A member that stops
 -- stops the others once, as DebugCompoundRoot of VS Code does.
@@ -186,8 +186,8 @@ local function ask_launch_inputs(launch_file, ids)
   if not launch_file.inputs then
     return nil, launch_file.inputs_err
   end
-  return require('config.vscode.integration.wait').wait_for(function(on_done)
-    require('config.vscode.variables').ask_inputs(launch_file.inputs, ids, on_done)
+  return require('vscode_compat.integration.wait').wait_for(function(on_done)
+    require('vscode_compat.variables').ask_inputs(launch_file.inputs, ids, on_done)
   end)
 end
 
@@ -203,7 +203,7 @@ local function missing_adapter_error(name, dap_config)
   end
   return ('launch %s: %s'):format(
     name,
-    require('config.vscode.adapters').no_adapter_message(dap_config.type)
+    require('vscode_compat.adapters').no_adapter_message(dap_config.type)
   )
 end
 
@@ -215,7 +215,7 @@ end
 ---@param group vscode_launch.CompoundGroup? the compound that starts it
 ---@return table config
 local function prepare(root, name, editor, group)
-  local launch = require('config.vscode.launch')
+  local launch = require('vscode_compat.launch')
   local launch_file, err = launch.read(root, editor)
   if not launch_file then
     return aborted(err or ('no .vscode/%s in %s'):format(LAUNCH_FILE, root))
@@ -247,7 +247,7 @@ local function prepare(root, name, editor, group)
 
   -- Resolve before the task runs: a config that cannot run must not cost
   -- a build first.
-  local config, adapter_err = require('config.vscode.adapters').resolve(root, entry.config)
+  local config, adapter_err = require('vscode_compat.adapters').resolve(root, entry.config)
   if not config then
     return aborted(adapter_err --[[@as string]])
   end
@@ -259,7 +259,7 @@ local function prepare(root, name, editor, group)
   local server_ready = config.serverReadyAction
   config.serverReadyAction = nil
   if server_ready ~= nil then
-    local action_err = require('config.vscode.launch').check_server_ready(server_ready)
+    local action_err = require('vscode_compat.launch').check_server_ready(server_ready)
     if action_err then
       return aborted(('launch %s: serverReadyAction: %s'):format(name, action_err))
     end
@@ -267,7 +267,7 @@ local function prepare(root, name, editor, group)
 
   if entry.pre_launch_task then
     local task_err =
-      require('config.vscode.integration.dap_bridge').run_pre_launch(root, entry.pre_launch_task)
+      require('vscode_compat.integration.dap_bridge').run_pre_launch(root, entry.pre_launch_task)
     if task_err then
       return aborted(('launch %s: %s'):format(name, task_err))
     end
@@ -409,7 +409,7 @@ end
 ---@return any? expanded, string? err
 local function expand_strings(root, value, editor)
   if type(value) == 'string' then
-    return require('config.vscode.variables').expand_in_editor(
+    return require('vscode_compat.variables').expand_in_editor(
       root,
       value,
       'serverReadyAction',
@@ -500,7 +500,7 @@ local function session_starter(pending)
       notify_failure(err --[[@as string]])
       return
     end
-    local resolved, adapter_err = require('config.vscode.adapters').resolve(pending.root, expanded)
+    local resolved, adapter_err = require('vscode_compat.adapters').resolve(pending.root, expanded)
     if not resolved then
       notify_failure(adapter_err --[[@as string]])
       return
@@ -588,7 +588,7 @@ end
 ---@param group vscode_launch.CompoundGroup
 ---@return table config
 local function start_compound(root, name, editor, group)
-  local launch = require('config.vscode.launch')
+  local launch = require('vscode_compat.launch')
   local launch_file, err = launch.read(root, editor)
   if not launch_file then
     return aborted(err or ('no .vscode/%s in %s'):format(LAUNCH_FILE, root))
@@ -629,7 +629,7 @@ local function start_compound(root, name, editor, group)
     -- resolve stops at its own start, as before.
     local unexpanded = entry.config
       or { name = entry.name, type = entry.type, request = entry.request }
-    local member_config = require('config.vscode.adapters').resolve(root, unexpanded)
+    local member_config = require('vscode_compat.adapters').resolve(root, unexpanded)
     local missing_err = member_config and missing_adapter_error(member, member_config)
     if missing_err then
       return aborted(('compound %s: %s'):format(name, missing_err))
@@ -638,7 +638,7 @@ local function start_compound(root, name, editor, group)
 
   if type(compound.preLaunchTask) == 'string' then
     local task_err =
-      require('config.vscode.integration.dap_bridge').run_pre_launch(root, compound.preLaunchTask)
+      require('vscode_compat.integration.dap_bridge').run_pre_launch(root, compound.preLaunchTask)
     if task_err then
       return aborted(('compound %s: %s'):format(name, task_err))
     end
@@ -704,14 +704,14 @@ local function attach_session(session)
   end
 
   if pending.post_debug_task then
-    require('config.vscode.integration.dap_bridge').attach_post_debug(
+    require('vscode_compat.integration.dap_bridge').attach_post_debug(
       session,
       pending.root,
       pending.post_debug_task
     )
   end
   if pending.server_ready then
-    require('config.vscode.integration.server_ready').attach(
+    require('vscode_compat.integration.server_ready').attach(
       session,
       pending.server_ready,
       server_ready_hooks(session_starter(pending))
@@ -732,7 +732,7 @@ function M.configs(bufnr)
   if not root then
     return {}
   end
-  local launch_file, err = require('config.vscode.launch').read(root, editor)
+  local launch_file, err = require('vscode_compat.launch').read(root, editor)
   if not launch_file then
     notify_failure(err --[[@as string]])
     return {}

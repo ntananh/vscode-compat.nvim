@@ -11,7 +11,7 @@ local TASK_TIMEOUT_MS = 5000
 require('lazy').load({ plugins = { 'overseer.nvim' } })
 local overseer = require('overseer')
 local template = require('overseer.template')
-local vscode_overseer = require('config.vscode.integration.overseer')
+local vscode_overseer = require('vscode_compat.integration.overseer')
 
 -- A fixed shell keeps the commands the same on each machine.
 vim.env.SHELL = '/bin/sh'

@@ -7,8 +7,8 @@
 -- Overseer's own DAP hook is off (dap = false in plugins/tasks.lua): it can
 -- wait forever on a failed task. A preLaunchTask that fails, is cancelled
 -- or takes too long ends the wait with an error message.
-local vscode = require('config.vscode')
-local wait_for = require('config.vscode.integration.wait').wait_for
+local vscode = require('vscode_compat')
+local wait_for = require('vscode_compat.integration.wait').wait_for
 
 local M = {}
 
@@ -23,7 +23,7 @@ local PRE_LAUNCH_TIMEOUT_MS = 10 * 60 * 1000
 local READY = 'READY'
 
 -- The listener key in nvim-dap, and the on_close key of a session.
-M.LISTENER_KEY = 'config.vscode.dap_bridge'
+M.LISTENER_KEY = 'vscode_compat.dap_bridge'
 
 ---@param message string
 local function notify_failure(message)
@@ -50,7 +50,7 @@ local function ready_regexes(plan)
   end
   local regexes = {}
   for _, pattern in ipairs(plan.background_ends) do
-    local translated, err = require('config.vscode.regex').to_vim(pattern)
+    local translated, err = require('vscode_compat.regex').to_vim(pattern)
     if not translated then
       return nil, ('endsPattern %s: %s'):format(pattern, err)
     end
@@ -95,7 +95,7 @@ local function start_pre_launch_task(root, label)
     return ('preLaunchTask %s: %s'):format(label, regex_err)
   end
 
-  local task, err = require('config.vscode.integration.overseer').run(root, label, answers)
+  local task, err = require('vscode_compat.integration.overseer').run(root, label, answers)
   if not task then
     return ('preLaunchTask %s: %s'):format(label, err)
   end
@@ -216,8 +216,8 @@ function M.attach_post_debug(session, root, label)
     vim.schedule(function()
       -- As VS Code, it asks the inputs of the task. A cancel is the
       -- choice of the user, so it stays quiet.
-      require('config.vscode.integration.overseer').start(root, label, function(_, err)
-        if err and err ~= require('config.vscode.variables').INPUT_CANCELLED then
+      require('vscode_compat.integration.overseer').start(root, label, function(_, err)
+        if err and err ~= require('vscode_compat.variables').INPUT_CANCELLED then
           notify_failure(('postDebugTask %s: %s'):format(label, err))
         end
       end)

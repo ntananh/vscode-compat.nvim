@@ -3,7 +3,7 @@
 -- the window, and a wrong configuration gets its own error, so the others
 -- stay usable.
 local helpers = require('helpers')
-local launch = require('config.vscode.launch')
+local launch = require('vscode_compat.launch')
 
 local OS_KEY = ({ Darwin = 'osx', Linux = 'linux' })[vim.uv.os_uname().sysname]
 assert(OS_KEY, 'this spec runs on macOS and Linux only')

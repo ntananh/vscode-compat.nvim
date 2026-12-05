@@ -6,7 +6,7 @@
 -- config, so this loads the same wiring as the editor.
 require('lazy').load({ plugins = { 'nvim-dap' } })
 local dap = require('dap')
-local adapters = require('config.vscode.adapters')
+local adapters = require('vscode_compat.adapters')
 
 local LAUNCH_NAME = 'Run app'
 
@@ -295,7 +295,7 @@ assert_equal(result.__workspaceFolder, nil, 'chrome is not changed')
 local present_file = write_env_file({ 'A=1' })
 local absent_one = vim.fn.tempname() .. '-one'
 local absent_two = vim.fn.tempname() .. '-two'
-local java_adapter = require('config.vscode.adapters.java')
+local java_adapter = require('vscode_compat.adapters.java')
 assert_equal(
   java_adapter.missing_env_files({ envFile = { absent_one, present_file, absent_two } }),
   { absent_one, absent_two },

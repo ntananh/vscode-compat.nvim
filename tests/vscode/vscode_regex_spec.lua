@@ -1,7 +1,7 @@
--- config.vscode.regex turns a JS regex of a problem matcher into a Vim
+-- vscode_compat.regex turns a JS regex of a problem matcher into a Vim
 -- regex. A pattern that cannot be translated exactly must give an error.
 -- It must never give a Vim regex that matches other text.
-local regex = require('config.vscode.regex')
+local regex = require('vscode_compat.regex')
 
 -- A user can set these in the config. The result must not depend on them,
 -- as JS has no case folding.

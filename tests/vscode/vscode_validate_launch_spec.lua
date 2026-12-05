@@ -3,7 +3,7 @@
 -- with nothing run and no input asked. A variable of the editor is not a
 -- problem: it depends on the buffer at the time of the start.
 local helpers = require('helpers')
-local vscode = require('config.vscode')
+local vscode = require('vscode_compat')
 
 vim.env.SHELL = '/bin/sh'
 vim.env.LV_SET = 'yes'
@@ -437,7 +437,7 @@ local java_project = make_launch_project({
   configurations = { { name = 'java_app', type = 'java', request = 'launch' } },
 })
 vim.cmd.cd(java_project)
-local NO_LOAD = { 'dap', 'config.vscode.integration.dap' }
+local NO_LOAD = { 'dap', 'vscode_compat.integration.dap' }
 local saved_modules = {}
 for _, module in ipairs(NO_LOAD) do
   saved_modules[module] = package.loaded[module]

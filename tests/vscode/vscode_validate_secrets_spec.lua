@@ -4,7 +4,7 @@
 -- sentinel value in each place where an env value can be, in tasks and
 -- configs that have problems, and checks that no message has it.
 local helpers = require('helpers')
-local vscode = require('config.vscode')
+local vscode = require('vscode_compat')
 
 local SENTINEL = 'sentinel-7f3a91c2-secret'
 -- A name that holds the sentinel in the env of nvim, for ${env:NAME}.
@@ -171,7 +171,7 @@ vim.notify = function(message)
   table.insert(notes, tostring(message))
 end
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
-local vscode_overseer = require('config.vscode.integration.overseer')
+local vscode_overseer = require('vscode_compat.integration.overseer')
 for _, item in ipairs(tasks) do
   vscode_overseer.start(project, item.label, function(task, err)
     if task then
@@ -182,7 +182,7 @@ for _, item in ipairs(tasks) do
     end
   end)
 end
-local bridge = require('config.vscode.integration.dap')
+local bridge = require('vscode_compat.integration.dap')
 vim.cmd.edit(vim.fs.joinpath(project, 'main.py'))
 for _, config in ipairs(bridge.configs(vim.api.nvim_get_current_buf())) do
   coroutine.wrap(function()

@@ -19,7 +19,7 @@ local function search_dir()
 end
 
 ---@param diagnostics vscode_launch.Diagnostic[]
----@param severity table the SEVERITY values of config.vscode
+---@param severity table the SEVERITY values of vscode_compat
 ---@return table[] items
 local function quickfix_items(diagnostics, severity)
   local quickfix_type = {
@@ -42,7 +42,7 @@ end
 ---nvim-dap, and load nvim-dap for that.
 ---@param command { bang: boolean }? the arguments of the user command
 local function run(command)
-  local vscode = require('config.vscode')
+  local vscode = require('vscode_compat')
   local dir = search_dir()
   local checked = {}
   local items = {}
@@ -60,7 +60,7 @@ local function run(command)
     -- bang, the result depends on the files only.
     local opts = nil
     if command and command.bang then
-      opts = { has_adapter = require('config.vscode.integration.dap').has_adapter }
+      opts = { has_adapter = require('vscode_compat.integration.dap').has_adapter }
     end
     local diagnostics = vscode.validate_launch(launch_root, opts)
     vim.list_extend(items, quickfix_items(diagnostics, vscode.SEVERITY))

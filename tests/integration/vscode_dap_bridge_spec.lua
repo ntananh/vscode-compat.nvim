@@ -7,11 +7,11 @@ local helpers = require('helpers')
 
 local TASK_TIMEOUT_MS = 5000
 local ABORT_FIELD = 'vscode_launch_abort'
-local LISTENER_KEY = 'config.vscode.dap_bridge'
+local LISTENER_KEY = 'vscode_compat.dap_bridge'
 
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
 local dap = require('dap')
-local bridge = require('config.vscode.integration.dap')
+local bridge = require('vscode_compat.integration.dap')
 
 vim.env.SHELL = '/bin/sh'
 
@@ -527,7 +527,7 @@ do
   start_session(plain)
   assert(plain.on_close[LISTENER_KEY] == nil, 'a stale postDebugTask went to a plain session')
   assert(
-    dap.listeners.after.event_output['config.vscode.server_ready.output.301'] == nil,
+    dap.listeners.after.event_output['vscode_compat.server_ready.output.301'] == nil,
     'a stale serverReadyAction watcher went to a plain session'
   )
   close_session(plain)
@@ -715,7 +715,7 @@ do
   assert(prepared.serverReadyAction == nil, 'serverReadyAction goes to the adapter')
   local session = fake_session(201, prepared)
   start_session(session)
-  local key = 'config.vscode.server_ready.output.201'
+  local key = 'vscode_compat.server_ready.output.201'
   assert(dap.listeners.after.event_output[key], 'no serverReadyAction listener')
   close_session(session)
   assert(dap.listeners.after.event_output[key] == nil, 'the listener stays after close')
@@ -758,7 +758,7 @@ do
     assert(not is_aborted(prepared), 'web aborted: ' .. vim.inspect(notes))
     local session = fake_session(id, prepared)
     start_session(session)
-    dap.listeners.after.event_output['config.vscode.server_ready.output.' .. id](
+    dap.listeners.after.event_output['vscode_compat.server_ready.output.' .. id](
       session,
       { category = 'stdout', output = 'listening on port 3000\n' }
     )
@@ -830,7 +830,7 @@ do
   end
   local session = fake_session(401, prepare(configs_of(project).chrome))
   start_session(session)
-  dap.listeners.after.event_output['config.vscode.server_ready.output.401'](
+  dap.listeners.after.event_output['vscode_compat.server_ready.output.401'](
     session,
     { category = 'stdout', output = 'listening on port 3000\n' }
   )

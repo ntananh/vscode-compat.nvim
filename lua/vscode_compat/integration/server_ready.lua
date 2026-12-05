@@ -1,4 +1,4 @@
-local launch = require('config.vscode.launch')
+local launch = require('vscode_compat.launch')
 
 local SERVER_READY = launch.SERVER_READY
 
@@ -12,7 +12,7 @@ local BROWSER_SESSION_NAME = 'Browser Debug'
 
 -- The key of the output listener and of on_close. The session id makes it
 -- unique, as each session has its own.
-local OUTPUT_KEY = 'config.vscode.server_ready.output.'
+local OUTPUT_KEY = 'vscode_compat.server_ready.output.'
 
 ---What integration/dap.lua gives the watcher of the serverReadyAction.
 ---@class vscode_server_ready.ServerReadyHooks

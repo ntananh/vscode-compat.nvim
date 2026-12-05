@@ -32,7 +32,7 @@ local EXPECTED = {
   { id = 3, name = 'cancelled preLaunchTask aborts with a message', pass = true },
   { id = 4, name = 'hung preLaunchTask ends with a timeout', pass = false },
   { id = 5, name = 'preLaunchTask comes from the workspace of the config', pass = false },
-  { id = 6, name = 'preLaunchTask comes from the config.vscode provider', pass = true },
+  { id = 6, name = 'preLaunchTask comes from the vscode_compat provider', pass = true },
   { id = 7, name = 'nvim-dap launch.json decoder accepts JSON5', pass = true },
   { id = 8, name = 'each session runs its own postDebugTask', pass = false },
   { id = 9, name = 'postDebugTask runs at most once per session', pass = false },
@@ -231,7 +231,7 @@ results[5] = launched(workspace)
   and vim.deep_equal(read_lines(vim.fs.joinpath(project, 'run.log')), { 'onlyA' })
 vim.cmd.edit(vim.fs.joinpath(project, 'main.py'))
 
--- 6. The task comes from the config.vscode provider, as Overseer's own
+-- 6. The task comes from the vscode_compat provider, as Overseer's own
 -- tasks.json reader is off.
 local provided = launch_and_wait({ preLaunchTask = 'ok' }, TASK_TIMEOUT_MS)
 vim.wait(TASK_TIMEOUT_MS, function()
@@ -240,7 +240,7 @@ end, POLL_MS)
 results[6] = launched(provided)
   and vim.tbl_contains(read_lines(vim.fs.joinpath(project, 'run.log')), 'ok')
 
--- 7. Overseer puts its JSON5 decoder in nvim-dap. config.vscode does not use
+-- 7. Overseer puts its JSON5 decoder in nvim-dap. vscode_compat does not use
 -- that reader, so this item has no effect on the bridge.
 local decoder_ok = pcall(require('dap.ext.vscode').json_decode, '{"a": 1,}')
 results[7] = decoder_ok

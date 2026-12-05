@@ -1,5 +1,5 @@
 -- Finds the project folder that holds .vscode and names its files.
-local loader = require('config.vscode.loader')
+local loader = require('vscode_compat.loader')
 
 local M = {}
 

@@ -61,7 +61,7 @@ local buf = helpers.edit(vim.fs.joinpath(project, 'server.py'))
 
 require('lazy').load({ plugins = { 'overseer.nvim', 'nvim-dap' } })
 local dap = require('dap')
-local bridge = require('config.vscode.integration.dap')
+local bridge = require('vscode_compat.integration.dap')
 
 ---@return string[]
 local function log_lines()

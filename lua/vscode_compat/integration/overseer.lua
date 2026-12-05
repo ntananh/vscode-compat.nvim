@@ -1,10 +1,10 @@
--- Runs the tasks of .vscode/tasks.json in overseer.nvim. config.vscode
+-- Runs the tasks of .vscode/tasks.json in overseer.nvim. vscode_compat
 -- resolves a task and all its dependsOn before anything starts, so a task
 -- that vtask would not run does not start here either. The file is read
 -- again at each run, so an edit or a removed trust counts at once.
 local overseer = require('overseer')
-local variables = require('config.vscode.variables')
-local vscode = require('config.vscode')
+local variables = require('vscode_compat.variables')
+local vscode = require('vscode_compat')
 
 local M = {}
 

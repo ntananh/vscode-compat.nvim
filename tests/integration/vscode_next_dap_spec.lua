@@ -1,6 +1,6 @@
 -- The server half of "React / Next.js: browser and server debugging
 -- verified separately". A Next.js app router app runs under next dev from a
--- pwa-node config of .vscode/launch.json, which the config.vscode provider
+-- pwa-node config of .vscode/launch.json, which the vscode_compat provider
 -- gives to nvim-dap. A GET request to the route handler stops at a
 -- breakpoint in route.ts. Webpack runs the route as a compiled module with
 -- an inline source map, so a stop in the TS file proves that js-debug maps
@@ -167,7 +167,7 @@ helpers.trust(launch_json)
 vim.cmd.cd(project)
 
 local dap = require('dap')
-local provider = require('config.vscode.integration.dap')
+local provider = require('vscode_compat.integration.dap')
 
 ---@param bufnr integer
 ---@return table

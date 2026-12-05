@@ -1,7 +1,7 @@
 -- Expands the variables of VS Code, such as ${workspaceFolder} and
 -- ${env:NAME}, in a field of tasks.json, and asks the inputs that
 -- ${input:ID} names.
-local loader = require('config.vscode.loader')
+local loader = require('vscode_compat.loader')
 
 local M = {}
 
