@@ -7,6 +7,8 @@ configurations run in [nvim-dap](https://github.com/mfussenegger/nvim-dap).
 The plugin follows the rules of VS Code. The Lua namespace is
 `vscode_compat`.
 
+The same manual is in Neovim: `:help vscode-compat`.
+
 ## What it does
 
 * Reads both files with the rules of the VS Code source: comments,
@@ -407,6 +409,9 @@ Notes on the gate:
   timeout plus a margin.
 
 ## Development and tests
+
+`DEVELOPMENT.md` has the module layout, the rules for a change, how to
+write a spec and the release steps.
 
 The specs run headless. Each spec runs in its own nvim process.
 
