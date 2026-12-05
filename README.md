@@ -327,8 +327,8 @@ time you pick a configuration. The configuration runs as in VS Code:
   waits for it. With `stopAll`, a session that you stop stops the others.
   A program that ends by itself does not. A restart of a session also
   stops them when the adapter cannot restart in place. `run_last` after a
-  compound has ended starts the whole compound again. While members still
-  run, it can start the compound a second time.
+  compound has ended starts the whole compound again. While the compound
+  still starts or a member still runs, `run_last` refuses with a notice.
 
 ## Conflict with the native Overseer hooks
 
