@@ -21,7 +21,10 @@
 #   VSCODE_COMPAT_JS_DEBUG_ADAPTER - js-debug-adapter executable
 #   VSCODE_COMPAT_TSC              - tsc file that the Chrome TSX spec runs
 #   VSCODE_NEXT_NODE_MODULES       - node_modules that holds next
-#   VSCODE_COMPAT_VTASK_REPO       - dotfiles repo that holds scripts/vtask
+#   VSCODE_COMPAT_VTASK_REPO       - dotfiles git work tree that holds
+#                                    scripts/vtask. Its scripts/ must have no
+#                                    uncommitted change, and its vtask must
+#                                    load the plugin from VSCODE_COMPAT_DIR.
 # Env (optional):
 #   VSCODE_COMPAT_CHROME - Chrome app (default: /Applications/Google Chrome.app)
 #   SPEC_JOBS            - as for tests/run.sh
@@ -36,6 +39,11 @@ readonly VTASK_TEST_FILE="scripts/tests/vtask_test.py"
 readonly VTASK_TEST_MODULE="scripts.tests.vtask_test"
 readonly NEXT_PACKAGE_FILE="next/package.json"
 readonly SHA_LENGTH=12
+readonly VTASK_SCRIPT="scripts/vtask"
+readonly VTASK_SCRIPTS_DIR="scripts"
+readonly PROBE_TASK_LABEL="probe"
+# A task that does nothing, in case a vtask runs it.
+readonly PROBE_TASK_FILE='{"version":"2.0.0","tasks":[{"label":"probe","type":"shell","command":"true"}]}'
 
 log() {
   echo "release.sh: $*" >&2
@@ -68,6 +76,68 @@ require_file_env() {
   fi
 }
 
+# A vtask from before the VSCODE_COMPAT_DIR lookup loads its own reader. Its
+# tests then pass without a test of the candidate. The probe runs vtask with
+# VSCODE_COMPAT_DIR set to an empty folder. A vtask that honors the variable
+# fails at the lookup and names the folder. The probe cannot hang: it gives
+# a label, so vtask never starts fzf, stdin is /dev/null, and the lookup
+# ends before any task or nvim runs. A vtask that ignores the variable runs
+# the task "true", which ends at once. No timeout binary exists on macOS.
+check_vtask_loads_plugin_dir() {
+  local vtask_repo="$1"
+  local probe_root
+  probe_root="$(mktemp -d "${TMPDIR:-/tmp}/vscode-compat-probe.XXXXXX")"
+  local project_dir="${probe_root}/project"
+  local empty_plugin_dir="${probe_root}/empty-plugin"
+  mkdir -p "${project_dir}/.vscode" "${empty_plugin_dir}"
+  echo "${PROBE_TASK_FILE}" >"${project_dir}/.vscode/tasks.json"
+
+  local output
+  local status=0
+  output="$(
+    cd "${project_dir}" &&
+      VSCODE_COMPAT_DIR="${empty_plugin_dir}" \
+        "${vtask_repo}/${VTASK_SCRIPT}" "${PROBE_TASK_LABEL}" </dev/null 2>&1
+  )" || status=$?
+
+  remove_temp_root "${probe_root}"
+  if [[ "${status}" -ne 0 && "${output}" == *"${empty_plugin_dir}"* ]]; then
+    return 0
+  fi
+  log "the vtask repo does not load the plugin from VSCODE_COMPAT_DIR"
+  log "probe exit ${status}, expected non-zero with '${empty_plugin_dir}' in the output"
+  log "probe output: ${output}"
+  return 1
+}
+
+# The result must name an exact revision, so the work tree must be a git
+# repo and its scripts/ must match HEAD. Files outside scripts/ do not
+# change what the gate runs.
+check_vtask_repo() {
+  local vtask_repo="$1"
+  if [[ "$(git -C "${vtask_repo}" rev-parse --is-inside-work-tree 2>/dev/null)" != true ]]; then
+    log "VSCODE_COMPAT_VTASK_REPO must be a git work tree, not '${vtask_repo}'"
+    return 1
+  fi
+
+  local sha
+  sha="$(git -C "${vtask_repo}" rev-parse HEAD)"
+  local dirty
+  dirty="$(git -C "${vtask_repo}" status --porcelain -- "${VTASK_SCRIPTS_DIR}")"
+  if [[ -n "${dirty}" ]]; then
+    log "vtask repo at ${sha:0:${SHA_LENGTH}} has uncommitted changes in ${VTASK_SCRIPTS_DIR}/, so no revision names what runs:"
+    log "${dirty}"
+    return 1
+  fi
+  log "vtask repo ${vtask_repo} at ${sha}, ${VTASK_SCRIPTS_DIR}/ clean"
+
+  if [[ ! -x "${vtask_repo}/${VTASK_SCRIPT}" ]]; then
+    log "${vtask_repo}/${VTASK_SCRIPT} is not executable"
+    return 1
+  fi
+  check_vtask_loads_plugin_dir "${vtask_repo}"
+}
+
 check_environment() {
   local failed=0
   local command_name
@@ -98,6 +168,8 @@ check_environment() {
     log "VSCODE_COMPAT_VTASK_REPO must be a repo that holds ${VTASK_TEST_FILE}, not '${vtask_repo}'"
     log "example: VSCODE_COMPAT_VTASK_REPO=\$HOME/dotfiles tests/release.sh <ref>"
     failed=1
+  else
+    check_vtask_repo "${vtask_repo}" || failed=1
   fi
 
   return "${failed}"
@@ -162,6 +234,9 @@ main() {
   log "testing ${sha} (ref '$1')"
 
   check_environment
+  local vtask_sha
+  vtask_sha="$(git -C "${VSCODE_COMPAT_VTASK_REPO}" rev-parse HEAD)"
+  local short_vtask_sha="${vtask_sha:0:${SHA_LENGTH}}"
 
   local temp_root
   temp_root="$(mktemp -d "${TMPDIR:-/tmp}/vscode-compat-release.XXXXXX")"
@@ -181,7 +256,7 @@ main() {
     log "${short_sha} NOT verified, a gate failed"
     return 1
   fi
-  log "${short_sha} verified"
+  log "${short_sha} verified with vtask ${short_vtask_sha}"
 }
 
 main "$@"
