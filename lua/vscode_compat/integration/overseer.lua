@@ -2,7 +2,6 @@
 -- resolves a task and all its dependsOn before anything starts, so a task
 -- that vtask would not run does not start here either. The file is read
 -- again at each run, so an edit or a removed trust counts at once.
-local overseer = require('overseer')
 local variables = require('vscode_compat.variables')
 local vscode = require('vscode_compat')
 
@@ -145,7 +144,10 @@ function M.run(root, label, answers)
   if not defn then
     return nil, err
   end
-  local task = overseer.new_task(defn)
+  -- Overseer loads here, not with this module. With lazy.nvim, its load
+  -- runs the config that loads this module, so a load at the top fails
+  -- when a picker loads this module first.
+  local task = require('overseer').new_task(defn)
   task:start()
   return task
 end
