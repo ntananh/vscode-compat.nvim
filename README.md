@@ -173,7 +173,10 @@ The module `vscode_compat.integration.overseer` has these functions:
   starts the task as `run` does.
 * `run_last(done)` starts the last task again. It reads the file again and
   asks the inputs again.
-* `pick()` asks for a task of the nearest `tasks.json` and starts it.
+* `pick()` asks for a task of the nearest `tasks.json` and starts it. The
+  list shows the program of each task on the right (`mvnw`, `uv`), or
+  `compound` for a task that only runs its `dependsOn`. It uses
+  `vim.ui.select`, so a picker such as fzf-lua adds a filter.
 * `rerun()` is `run_last` with a notice when it cannot start.
 
 The plugin sets no keys. This is an example config. It goes in the

@@ -198,7 +198,10 @@ run_last({done})
 
                                                        *vscode-compat.pick()*
 pick()
-    Asks for a task of the nearest `tasks.json` and starts it.
+    Asks for a task of the nearest `tasks.json` and starts it. The list
+    shows the program of each task on the right (`mvnw`, `uv`), or
+    `compound` for a task that only runs its `dependsOn`. It uses
+    |vim.ui.select()|, so a picker such as fzf-lua adds a filter.
 
                                                       *vscode-compat.rerun()*
 rerun()

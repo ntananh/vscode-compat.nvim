@@ -74,6 +74,7 @@ local QUOTING = {
 ---@field background_ends string[]? JS regexes: the task is ready at a line that one matches
 ---@field unused_matchers string[]? the parts of problemMatcher that do not run here
 ---@field is_hidden boolean? hide is true: not in the picker
+---@field group string? a TASK_GROUPS kind, such as build or test
 
 ---@class vscode_launch.TasksFile
 ---@field root string
@@ -459,6 +460,34 @@ local function has_command(command)
   return command ~= nil and command.name ~= nil and command_value(command.name) ~= ''
 end
 
+-- The quotes that can hold the first word of a shell command line.
+local WORD_QUOTES = { ["'"] = true, ['"'] = true }
+
+-- The file name of the program that a task starts, for the picker. A
+-- process command is one path. A shell command line starts with the
+-- program, maybe in quotes. A {value, quoting} command is one word.
+---@param command vscode_launch.Command?
+---@return string? program nil when the task has no command
+local function program_of(command)
+  if not has_command(command) then
+    return nil
+  end
+  ---@cast command vscode_launch.Command
+  local line = vim.trim(command_value(command.name))
+  local path = line
+  if command.runtime == TASK_TYPE.SHELL and type(command.name) == 'string' then
+    local quote = line:sub(1, 1)
+    if WORD_QUOTES[quote] then
+      path = line:match('^' .. quote .. '([^' .. quote .. ']*)') or line
+    else
+      path = line:match('^%S+') or ''
+    end
+  end
+  -- A folder path, such as ${workspaceFolder}/, names no program.
+  local name = vim.fs.basename(path)
+  return name ~= '' and name or nil
+end
+
 ---@param value any the dependsOn field
 ---@param label string
 ---@return string[]? labels nil when the field is not set
@@ -588,6 +617,21 @@ local function global_matchers(data, file_matchers)
   return nil
 end
 
+-- The group kinds that VS Code knows (TaskGroup.is in tasks.ts). VS Code
+-- drops any other group, "none" too, and keeps the task.
+local TASK_GROUPS = { clean = true, build = true, rebuild = true, test = true }
+
+-- The group kind of a task: a kind string or an object with a kind.
+---@param raw table task object
+---@return string?
+local function task_group(raw)
+  local kind = type(raw.group) == 'table' and raw.group.kind or raw.group
+  if type(kind) == 'string' and TASK_GROUPS[kind] then
+    return kind
+  end
+  return nil
+end
+
 -- A task of the tasks array (CustomTask.from, then fillGlobals and
 -- fillDefaults).
 ---@param raw table task object
@@ -597,6 +641,7 @@ end
 ---@return vscode_launch.Task
 local function parse_task(raw, label, globals, inherited_matchers)
   local task_type = raw.type
+  local group = task_group(raw)
   if
     raw.customize ~= nil
     or (
@@ -610,6 +655,7 @@ local function parse_task(raw, label, globals, inherited_matchers)
       label = label,
       is_extension = true,
       is_hidden = raw.hide == true,
+      group = group,
       err = ('task %s: type %s does not run here, only shell and process'):format(
         label,
         tostring(task_type)
@@ -619,7 +665,7 @@ local function parse_task(raw, label, globals, inherited_matchers)
 
   local command, err = command_config(raw, ('task %s: '):format(label))
   if err then
-    return { label = label, err = err }
+    return { label = label, err = err, group = group }
   end
   -- A task with its own command does not get its label as an arg.
   if raw.command ~= nil then
@@ -629,7 +675,7 @@ local function parse_task(raw, label, globals, inherited_matchers)
   local depends_on
   depends_on, err = depends_on_labels(raw.dependsOn, label)
   if err then
-    return { label = label, err = err }
+    return { label = label, err = err, group = group }
   end
   if has_command(command) or depends_on == nil then
     command = fill_globals(command, globals, label)
@@ -646,6 +692,7 @@ local function parse_task(raw, label, globals, inherited_matchers)
     background_ends = background_ends(matchers),
     unused_matchers = unused_matchers(matchers),
     is_hidden = raw.hide == true,
+    group = group,
   }
 end
 
@@ -1535,6 +1582,7 @@ M.input_ids_of = input_ids_of
 M.strings_in = strings_in
 M.command_value = command_value
 M.has_command = has_command
+M.program_of = program_of
 M.read = read_tasks
 
 return M

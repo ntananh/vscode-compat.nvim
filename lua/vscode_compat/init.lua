@@ -25,6 +25,40 @@ function M.task_labels(root)
   return tasks_file.labels
 end
 
+---@class vscode_compat.TaskProgram
+---@field label string
+---@field program string? file name of the program that the task starts
+---@field has_dependencies boolean? true when the task runs only its dependsOn
+---@field group string? the VS Code group kind: build, test, clean or rebuild
+
+---The tasks of task_labels in the same order, each with the program that
+---it starts and its group, for the picker. A task that cannot run has no
+---program, but keeps its group.
+---@param root string project root
+---@return vscode_compat.TaskProgram[]? programs, string? err
+function M.task_programs(root)
+  local tasks_file, err = tasks.required_tasks(root)
+  if not tasks_file then
+    return nil, err
+  end
+  local programs = {}
+  for _, label in ipairs(tasks_file.labels) do
+    local task = tasks_file.by_label[label]
+    local program = not task.err and tasks.program_of(task.command) or nil
+    table.insert(programs, {
+      label = label,
+      program = program,
+      has_dependencies = not program
+          and not task.err
+          and task.depends_on ~= nil
+          and #task.depends_on > 0
+        or nil,
+      group = task.group,
+    })
+  end
+  return programs
+end
+
 ---Shell line of the task with label, by the rules of VS Code: its
 ---dependencies first, then its command in its shell, cwd and env.
 ---scripts/vtask runs it in a terminal. Two tasks with the same label give

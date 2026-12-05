@@ -11,6 +11,11 @@ local M = {}
 local PROVIDER_NAME = 'vscode tasks.json'
 local NOTIFY_TITLE = 'tasks.json'
 
+-- The picker column of a task that only runs its dependsOn.
+local COMPOUND_COLUMN = 'compound'
+-- The spaces between the longest label and the column.
+local COLUMN_GAP = 2
+
 -- Runs its sections one after the other and the tasks of a section at the
 -- same time. It fails when a section fails. The dependencies component of
 -- Overseer leaves the task PENDING when a dependency fails.
@@ -202,12 +207,30 @@ function M.pick()
     notify_failure('no .vscode/tasks.json in ' .. dir .. ' or above')
     return
   end
-  local labels, err = vscode.task_labels(root)
-  if not labels then
+  local programs, err = vscode.task_programs(root)
+  if not programs then
     notify_failure(err --[[@as string]])
     return
   end
-  vim.ui.select(labels, { prompt = 'Task' }, function(label)
+  local labels = {}
+  local column_by_label = {}
+  local label_width = 0
+  for _, entry in ipairs(programs) do
+    table.insert(labels, entry.label)
+    column_by_label[entry.label] = entry.program or entry.has_dependencies and COMPOUND_COLUMN
+    label_width = math.max(label_width, vim.fn.strdisplaywidth(entry.label))
+  end
+  -- The items stay labels, so a picker that ignores format_item still
+  -- works and the choice is a label.
+  local function format_item(label)
+    local column = column_by_label[label]
+    if not column then
+      return label
+    end
+    local padding = label_width - vim.fn.strdisplaywidth(label) + COLUMN_GAP
+    return label .. string.rep(' ', padding) .. column
+  end
+  vim.ui.select(labels, { prompt = 'Task', format_item = format_item }, function(label)
     if not label then
       return
     end
