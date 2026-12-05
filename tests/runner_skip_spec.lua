@@ -27,7 +27,8 @@ local function run_specs(env)
     :wait()
 end
 
-local run = run_specs({})
+-- The outer run can be strict too, so the default run sets the default.
+local run = run_specs({ SPEC_SKIP_FAILS = '0' })
 -- A release check must not count a skip as verified, so SPEC_SKIP_FAILS
 -- makes a skip fail the run.
 local strict_run = run_specs({ SPEC_SKIP_FAILS = '1' })
