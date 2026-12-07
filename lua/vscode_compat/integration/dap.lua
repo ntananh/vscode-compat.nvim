@@ -177,22 +177,6 @@ local function warn_native_hook_once()
   vim.notify(NATIVE_HOOK_ON, vim.log.levels.WARN, { title = NOTIFY_TITLE })
 end
 
--- The file and the line of the window that shows bufnr, for ${file} and
--- ${lineNumber}. A buffer that is not a file gives no file.
----@param bufnr integer
----@return vscode_variables.Editor
-local function editor_of(bufnr)
-  local name = vim.api.nvim_buf_get_name(bufnr)
-  if vim.bo[bufnr].buftype ~= '' or name == '' then
-    return {}
-  end
-  local editor = { file = vim.fn.fnamemodify(name, ':p') }
-  if vim.api.nvim_get_current_buf() == bufnr then
-    editor.line = vim.api.nvim_win_get_cursor(0)[1]
-  end
-  return editor
-end
-
 -- The folder to search from: the file of the buffer, else the cwd.
 ---@param editor vscode_variables.Editor
 ---@return string
@@ -766,7 +750,7 @@ end
 ---@param bufnr integer
 ---@return table[]
 function M.configs(bufnr)
-  local editor = editor_of(bufnr)
+  local editor = require('vscode_compat.variables').current_editor(bufnr)
   local root = vscode.find_root(search_dir(editor), LAUNCH_FILE)
   if not root then
     return {}

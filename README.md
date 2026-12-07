@@ -167,12 +167,16 @@ and `.vscode/launch.json` in the quickfix list. It also lists each
 
 The module `vscode_compat.integration.overseer` has these functions:
 
-* `run(root, label, answers)` starts the task `label` of the project at
-  `root`. It returns the Overseer task, or `nil` and an error.
-* `start(root, label, done)` asks for the `${input:...}` values, then
-  starts the task as `run` does.
+* `run(root, label, answers, editor)` starts the task `label` of the
+  project at `root`. It returns the Overseer task, or `nil` and an error.
+  `editor` gives `${file}` and the other editor variables. With no
+  `editor`, they stop the task.
+* `start(root, label, done, editor)` asks for the `${input:...}` values,
+  then starts the task as `run` does. With no `editor`, it takes the
+  current window when you call it, before the prompts.
 * `run_last(done)` starts the last task again. It reads the file again and
-  asks the inputs again.
+  asks the inputs again. The editor variables come from the current
+  window, not from the first run.
 * `pick()` asks for a task of the nearest `tasks.json` and starts it. The
   list shows the program of each task on the right (`mvnw`, `uv`), or
   `compound` for a task that only runs its `dependsOn`. It uses
@@ -238,9 +242,20 @@ The plugin reads `tasks.json` by the rules of the VS Code source:
   `${env:NAME}`, `${userHome}`, `${cwd}`, `${pathSeparator}` and `${/}`.
   As in VS Code, a name that VS Code does not know, such as `${HOME}`,
   stays for the shell.
+* Editor variables: `${file}`, `${fileBasename}`,
+  `${fileBasenameNoExtension}`, `${fileDirname}`, `${fileDirnameBasename}`,
+  `${fileExtname}`, `${relativeFile}`, `${relativeFileDirname}`,
+  `${fileWorkspaceFolder}`, `${fileWorkspaceFolderBasename}`,
+  `${lineNumber}` and `${columnNumber}`. They come from the current window
+  when the task starts from nvim (`start`, `pick`, `rerun` and
+  `:OverseerRun`). `${columnNumber}` counts from 1 in UTF-16 units, as VS
+  Code does. A window with no file, such as a terminal, stops a task that
+  uses them. As in VS Code, `${fileWorkspaceFolder}` and
+  `${fileWorkspaceFolderBasename}` stop the task when the file is not in
+  the project folder. `vtask` has no window, so they stop the task there.
 * These stop the task, because they need the VS Code editor: a task type
   of an extension, a dependency that is missing, in a cycle, of an
-  extension or with `isBackground`, a variable such as `${file}`,
+  extension or with `isBackground`, a variable such as `${selectedText}`,
   `${input:...}` or `${command:...}`, and the `0.1.0` format. Two tasks
   with the same label also stop it.
 * A `null` field counts as a missing one. A trailing comma is allowed, as
@@ -373,6 +388,17 @@ can wait forever on a failed task, is not in the way. The spec
 * Output to `integratedTerminal` is not seen by `serverReadyAction`.
 * The task types of extensions, `isBackground` dependencies, and the
   `0.1.0` format of `tasks.json` are not supported.
+* `${selectedText}`, `${config:...}`, `${command:...}`, `${execPath}`,
+  `${execInstallFolder}`, `${extensionInstallFolder}` and
+  `${defaultBuildTask}` are not supported. They stop the task or the
+  configuration.
+* `vtask` has no window, so `${file}` and the other editor variables stop
+  a task there. A `preLaunchTask` and a `postDebugTask` start with no
+  window too, so these variables stop them, and `:VscodeValidate` reports
+  them.
+* In Visual mode, the cursor of nvim is on the last char of a selection,
+  and VS Code counts the column after it. So `${columnNumber}` can be one
+  less than in VS Code there.
 
 ## Removing the bridge
 

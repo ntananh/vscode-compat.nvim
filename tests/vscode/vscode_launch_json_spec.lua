@@ -282,6 +282,8 @@ local FILE_VARIABLES = {
   '${relativeFileDirname}',
   '${fileWorkspaceFolder}',
   '${lineNumber}',
+  '${fileWorkspaceFolderBasename}',
+  '${columnNumber}',
 }
 
 ---@param project string
@@ -299,7 +301,10 @@ local file_project = make_configurations({
 })
 assert(
   vim.deep_equal(
-    expand_file_variables(file_project, { file = file_project .. '/src/main.test.js', line = 12 }),
+    expand_file_variables(
+      file_project,
+      { file = file_project .. '/src/main.test.js', line = 12, column = 7 }
+    ),
     {
       file_project .. '/src/main.test.js',
       'main.test.js',
@@ -311,34 +316,74 @@ assert(
       'src',
       file_project,
       '12',
+      vim.fs.basename(file_project),
+      '7',
     }
   ),
   'file variables of a file in the root'
 )
 
 -- A file in the root has "." as the relative folder, as VS Code gives.
-local at_root = expand_file_variables(file_project, { file = file_project .. '/.env', line = 1 })
+local at_root =
+  expand_file_variables(file_project, { file = file_project .. '/.env', line = 1, column = 1 })
 assert(at_root[6] == '', 'a file that starts with a dot has no extension')
 assert(at_root[7] == '.env' and at_root[8] == '.', 'a file in the root')
 
 -- A file outside the root has a relative path with "..", as VS Code gives.
-local outside = expand_file_variables(file_project, { file = '/elsewhere/a/notes.md', line = 3 })
+-- It has no workspace folder, so ${fileWorkspaceFolder} and its basename
+-- stop the config, as VS Code throws (variableResolver.ts, line 145). A
+-- start with the root of the config must not get a folder that is not the
+-- folder of the file.
+local outside_project = make_configurations({
+  {
+    name = 'Relative',
+    type = 'node',
+    request = 'launch',
+    args = { '${relativeFile}', '${relativeFileDirname}' },
+  },
+  { name = 'Folder', type = 'node', request = 'launch', args = { '${fileWorkspaceFolder}' } },
+  {
+    name = 'FolderBasename',
+    type = 'node',
+    request = 'launch',
+    args = { '${fileWorkspaceFolderBasename}' },
+  },
+})
+local outside_file =
+  assert(launch.read(outside_project, { file = '/elsewhere/a/notes.md', line = 3, column = 1 }))
+local relative = outside_file.configurations[1]
+assert(relative.err == nil, 'relative outside: ' .. tostring(relative.err))
 assert(
-  outside[7]:match('^%.%./') and outside[7]:match('/elsewhere/a/notes%.md$'),
-  'relativeFile outside: ' .. outside[7]
+  relative.config.args[1]:match('^%.%./')
+    and relative.config.args[1]:match('/elsewhere/a/notes%.md$'),
+  'relativeFile outside: ' .. relative.config.args[1]
 )
 assert(
-  outside[8]:match('^%.%./') and outside[8]:match('/elsewhere/a$'),
-  'relativeFileDirname outside: ' .. outside[8]
+  relative.config.args[2]:match('^%.%./') and relative.config.args[2]:match('/elsewhere/a$'),
+  'relativeFileDirname outside: ' .. relative.config.args[2]
 )
-assert(outside[9] == file_project, 'fileWorkspaceFolder is the root')
+for index, name in ipairs({ 'fileWorkspaceFolder', 'fileWorkspaceFolderBasename' }) do
+  local err = outside_file.configurations[index + 1].err
+  assert(
+    err and err:find('${' .. name .. '} needs a file in the project folder', 1, true),
+    name .. ' outside: ' .. tostring(err)
+  )
+end
 
 -- A line variable needs a line.
-local no_line = launch.read(file_project, { file = '/elsewhere/a/notes.md' })
+local no_line = launch.read(file_project, { file = file_project .. '/notes.md' })
 assert(
   ---@diagnostic disable-next-line: need-check-nil
   no_line.configurations[1].err:find('${lineNumber} needs a line in the window', 1, true),
   'lineNumber with no line'
+)
+
+-- A column variable needs a column.
+local no_column = launch.read(file_project, { file = file_project .. '/notes.md', line = 3 })
+assert(
+  ---@diagnostic disable-next-line: need-check-nil
+  no_column.configurations[1].err:find('${columnNumber} needs a column in the window', 1, true),
+  'columnNumber with no column'
 )
 
 -- Other editor variables stay unsupported, also with a file.

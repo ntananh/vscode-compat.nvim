@@ -59,6 +59,15 @@ local function label_lines(root, labels)
   return found
 end
 
+-- The window of the start gives ${file}, ${lineNumber} and ${columnNumber},
+-- so they are no problem of the file. Any file, line and column make them
+-- expand.
+---@param root string
+---@return vscode_variables.Editor
+local function placeholder_editor(root)
+  return { file = vim.fs.joinpath(root, VSCODE_DIR, LAUNCH_FILE), line = 1, column = 1 }
+end
+
 ---Problems of the tasks in the project's tasks.json, a task that cannot run
 ---here, an unset ${env:NAME}, and a ${input:ID} that is not defined in the
 ---inputs of the file or is a command input. They are sorted by the line of the task
@@ -112,7 +121,7 @@ local function validate_tasks(root)
       end
       placeholders[id] = id
     end
-    local _, plan_err = tasks.task_plan(tasks_file, label, placeholders)
+    local _, plan_err = tasks.task_plan(tasks_file, label, placeholders, placeholder_editor(root))
     if plan_err then
       table.insert(diagnostics, {
         severity = SEVERITY.ERROR,
@@ -157,14 +166,6 @@ local function validate_tasks(root)
   return diagnostics
 end
 
--- The window of the start gives ${file} and ${lineNumber}, so they are no
--- problem of the file. Any file and line make them expand.
----@param root string
----@return vscode_variables.Editor
-local function placeholder_editor(root)
-  return { file = vim.fs.joinpath(root, VSCODE_DIR, LAUNCH_FILE), line = 1 }
-end
-
 -- The line of each name in launch.json: the first line where a name key has
 -- the name as its value. A name that the search does not find, such as one
 -- with a JSON escape in the file, gets no line.
@@ -187,7 +188,9 @@ local function name_lines(root, names)
 end
 
 -- Why the task with label cannot start, as a run of it stops, or nil. An
--- input of the task is checked as if it had its answer.
+-- input of the task is checked as if it had its answer. It gets no editor:
+-- dap_bridge starts a preLaunchTask and a postDebugTask with none, so their
+-- ${file} stops them.
 ---@param root string
 ---@param label string
 ---@return string? err

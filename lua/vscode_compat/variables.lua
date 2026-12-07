@@ -66,10 +66,12 @@ local LOCAL_VARIABLES = {
 }
 
 -- What the window of the caller shows. file is the full path of the file in
--- the window, line the number of the line of the cursor, from 1.
+-- the window, line the number of the line of the cursor, from 1, and column
+-- the column of the cursor, from 1, in UTF-16 units.
 ---@class vscode_variables.Editor
 ---@field file string?
 ---@field line integer?
+---@field column integer?
 
 -- A function of an editor variable gives its value, or nil and the reason
 -- why the window cannot give it.
@@ -77,6 +79,8 @@ local LOCAL_VARIABLES = {
 
 local NEEDS_FILE = 'needs a file in the window'
 local NEEDS_LINE = 'needs a line in the window'
+local NEEDS_COLUMN = 'needs a column in the window'
+local NEEDS_FILE_IN_ROOT = 'needs a file in the project folder'
 
 -- The extension of a name as Node path.extname gives it: from the last dot,
 -- and none when the only dot starts the name.
@@ -108,16 +112,20 @@ local function relative_path(root, file)
   return table.concat(parts, '/')
 end
 
--- The editor variables that VS Code gives from the file and the line of the
--- window, with the meanings of the variables reference. The other editor
--- variables, such as ${selectedText}, are not here, so they stay
+-- The editor variables that VS Code gives from the file, the line and the
+-- column of the window. They follow variableResolver.ts at commit
+-- 5bc31cff8e0bec216d466c21e2f2aad389cdde17 of microsoft/vscode:
+-- https://github.com/microsoft/vscode/blob/5bc31cff8e0bec216d466c21e2f2aad389cdde17/src/vs/workbench/services/configurationResolver/common/variableResolver.ts
+-- The cases start at line 238. fileWorkspaceFolderBasename (line 268) is the
+-- basename of the folder of the file, so it needs a file in root. The other
+-- editor variables, such as ${selectedText}, are not here, so they stay
 -- unsupported.
 ---@param root string
 ---@param editor vscode_variables.Editor
 ---@return table<string, vscode_variables.EditorResolver>
 local function editor_resolvers(root, editor)
   local file = editor.file
-  ---@param compute fun(file: string): string
+  ---@param compute fun(file: string): string?, string?
   ---@return vscode_variables.EditorResolver
   local function of_file(compute)
     return function()
@@ -126,6 +134,20 @@ local function editor_resolvers(root, editor)
       end
       return compute(file)
     end
+  end
+
+  -- The workspace folder of the file. VS Code throws when the file is in no
+  -- workspace folder (getFolderPathForFile, line 137). Here root is the only
+  -- folder, so a file outside it has none.
+  ---@param compute fun(folder: string): string
+  ---@return vscode_variables.EditorResolver
+  local function of_folder(compute)
+    return of_file(function(path)
+      if not vim.fs.relpath(root, path) then
+        return nil, NEEDS_FILE_IN_ROOT
+      end
+      return compute(root)
+    end)
   end
 
   return {
@@ -151,16 +173,55 @@ local function editor_resolvers(root, editor)
       local relative = relative_path(root, vim.fs.dirname(path))
       return relative == '' and '.' or relative
     end),
-    fileWorkspaceFolder = of_file(function()
-      return root
+    fileWorkspaceFolder = of_folder(function(folder)
+      return folder
     end),
+    fileWorkspaceFolderBasename = of_folder(vim.fs.basename),
     lineNumber = function()
       if not editor.line then
         return nil, NEEDS_LINE
       end
       return tostring(editor.line)
     end,
+    columnNumber = function()
+      if not editor.column then
+        return nil, NEEDS_COLUMN
+      end
+      return tostring(editor.column)
+    end,
   }
+end
+
+-- The column of the cursor as VS Code counts it: positionColumn of the
+-- selection, from 1, in UTF-16 units (getColumnNumber, line 126 of
+-- browser/baseConfigurationResolverService.ts at the commit above). The
+-- cursor of nvim is a byte index from 0, so a char of more than one byte
+-- before it counts once.
+---@return integer
+local function cursor_column()
+  local cursor = vim.api.nvim_win_get_cursor(0)
+  local line = vim.api.nvim_get_current_line()
+  return vim.str_utfindex(line, 'utf-16', cursor[2], false) + 1
+end
+
+---The editor of the current window for ${file}, ${lineNumber} and
+---${columnNumber}. With bufnr, the file of that buffer, and the line and the
+---column only when the current window shows it. A buffer that is not a file,
+---such as a terminal, gives no file.
+---@param bufnr integer? the buffer of the file, default the current buffer
+---@return vscode_variables.Editor
+local function current_editor(bufnr)
+  bufnr = bufnr or vim.api.nvim_get_current_buf()
+  local name = vim.api.nvim_buf_get_name(bufnr)
+  if vim.bo[bufnr].buftype ~= '' or name == '' then
+    return {}
+  end
+  local editor = { file = vim.fn.fnamemodify(name, ':p') }
+  if vim.api.nvim_get_current_buf() == bufnr then
+    editor.line = vim.api.nvim_win_get_cursor(0)[1]
+    editor.column = cursor_column()
+  end
+  return editor
 end
 
 -- As VS Code, the text after the first colon is the argument, as in
@@ -220,8 +281,8 @@ local function expand(root, text, field, answers)
   return expand_with(root, text, field, {}, answers)
 end
 
--- As expand, and the variables of the file and the line of the window are
--- expanded too. A caller with no window passes an empty editor.
+-- As expand, and the variables of the file, the line and the column of the
+-- window are expanded too. A caller with no window passes an empty editor.
 ---@param root string
 ---@param text string
 ---@param field string name in the message
@@ -510,6 +571,7 @@ M.input_unusable_reason = input_unusable_reason
 M.ask_inputs = ask_inputs
 M.expand = expand
 M.expand_in_editor = expand_in_editor
+M.current_editor = current_editor
 M.input_ids = input_ids
 M.unset_env_names = unset_env_names
 

@@ -107,9 +107,10 @@ end
 ---@param root string
 ---@param label string
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return vscode_overseer.TaskDefinition? task_definition, string? err
-local function task_definition(root, label, answers)
-  local plan, err = vscode.task_plan(root, label, answers)
+local function task_definition(root, label, answers, editor)
+  local plan, err = vscode.task_plan(root, label, answers, editor)
   if not plan then
     return nil, err
   end
@@ -134,13 +135,16 @@ end
 
 ---Starts the task with label of the project at root. Nothing starts when
 ---the task or one of its dependsOn cannot run. A task with ${input:ID} needs
----the values in answers, or it cannot run: start asks for them.
+---the values in answers, or it cannot run: start asks for them. A task with
+---${file} or another editor variable needs the editor, or it cannot run:
+---start takes it from the window.
 ---@param root string
 ---@param label string
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return vscode_overseer.Task? task, string? err
-function M.run(root, label, answers)
-  local defn, err = task_definition(root, label, answers)
+function M.run(root, label, answers, editor)
+  local defn, err = task_definition(root, label, answers, editor)
   if not defn then
     return nil, err
   end
@@ -154,16 +158,20 @@ end
 
 ---Asks the inputs of the task, then starts it as run does. The prompts are
 ---async, so done can run later. A cancel gives done(nil, variables.INPUT_CANCELLED),
----and no task starts.
+---and no task starts. ${file} and the other editor variables come from
+---editor, else from the current window at the call: a prompt can move the
+---focus, so the window is taken before the prompts.
 ---@param root string
 ---@param label string
 ---@param done fun(task: vscode_overseer.Task?, err: string?)
-function M.start(root, label, done)
+---@param editor vscode_variables.Editor? default the window at the call; pick passes the window it had before its picker
+function M.start(root, label, done, editor)
+  editor = editor or variables.current_editor()
   vscode.ask_task_inputs(root, label, function(answers, err)
     if not answers then
       return done(nil, err)
     end
-    done(M.run(root, label, answers))
+    done(M.run(root, label, answers, editor))
   end)
 end
 
@@ -177,7 +185,8 @@ local function notify_start_failure(err)
 end
 
 ---Starts the last task again, read from its file again, and asks its
----inputs again. With no done, a failure goes to vim.notify. The return
+---inputs again. ${file} comes from the current window, as VS Code uses the
+---editor of each run. With no done, a failure goes to vim.notify. The return
 ---values are set only when no prompt was needed, as the task starts at once.
 ---@param done fun(task: vscode_overseer.Task?, err: string?)?
 ---@return vscode_overseer.Task? task, string? err
@@ -203,6 +212,9 @@ end
 
 ---Asks for a task of the nearest tasks.json and starts it.
 function M.pick()
+  -- The picker window takes the focus, so the window of ${file} is taken
+  -- first.
+  local editor = variables.current_editor()
   local dir = search_dir()
   local root = vscode.find_root(dir)
   if not root then
@@ -238,7 +250,7 @@ function M.pick()
     end
     M.start(root, label, function(_, start_err)
       notify_start_failure(start_err)
-    end)
+    end, editor)
   end)
 end
 
@@ -252,7 +264,10 @@ end
 -- The tasks of the nearest tasks.json in :OverseerRun. A task that cannot
 -- run raises its reason in the builder, and Overseer makes no task. The
 -- builder of Overseer is sync, so a task with ${input:ID} is not supported
--- here: use <leader>rr.
+-- here: use <leader>rr. ${file} comes from the window when Overseer lists
+-- the templates. The builder runs after the picker of :OverseerRun, which
+-- takes the focus, so the window is taken in the generator. The provider has
+-- no cache_key, so Overseer calls the generator at each list.
 ---@type vscode_overseer.TemplateProvider
 M.provider = {
   name = PROVIDER_NAME,
@@ -265,11 +280,12 @@ M.provider = {
     if not labels then
       return err
     end
+    local editor = variables.current_editor()
     return vim.tbl_map(function(label)
       return {
         name = label,
         builder = function()
-          local defn, build_err = task_definition(root, label)
+          local defn, build_err = task_definition(root, label, nil, editor)
           if not defn then
             error(build_err, 0)
           end

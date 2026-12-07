@@ -39,7 +39,12 @@ local project, path = make_project({
   { label = 'left', dependsOn = 'shared', type = 'shell', command = 'true' },
   { label = 'right', dependsOn = 'shared', type = 'shell', command = 'true' },
   { label = 'both', dependsOn = { 'left', 'right' } },
-  { label = 'editor', type = 'shell', command = 'echo ${file}', hide = true },
+  {
+    label = 'editor',
+    type = 'shell',
+    command = 'echo ${file} ${columnNumber} ${selectedText}',
+    hide = true,
+  },
   { label = 'npm', type = 'npm', script = 'build' },
   -- The names are only in args and options.env, and not in the command.
   {
@@ -72,7 +77,7 @@ local expected = {
     severity = 'error',
     label = 'editor',
     lnum = 8,
-    message = 'task editor: command: variable ${file} is not supported',
+    message = 'task editor: command: variable ${selectedText} is not supported',
   },
   {
     severity = 'error',

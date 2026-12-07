@@ -215,8 +215,15 @@ function M.attach_post_debug(session, root, label)
   session.on_close[M.LISTENER_KEY] = function()
     vim.schedule(function()
       -- As VS Code, it asks the inputs of the task. A cancel is the
-      -- choice of the user, so it stays quiet.
-      require('vscode_compat.integration.overseer').start(root, label, function(_, err)
+      -- choice of the user, so it stays quiet. The session closes with any
+      -- window in focus, so the task gets no editor and its ${file} stops
+      -- it, as :VscodeValidate reports. overseer.start would take the
+      -- window.
+      vscode.ask_task_inputs(root, label, function(answers, err)
+        if answers then
+          local _, run_err = require('vscode_compat.integration.overseer').run(root, label, answers)
+          err = run_err
+        end
         if err and err ~= require('vscode_compat.variables').INPUT_CANCELLED then
           notify_failure(('postDebugTask %s: %s'):format(label, err))
         end

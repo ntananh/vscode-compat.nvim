@@ -78,17 +78,19 @@ M.find_root = workspace.find_root
 
 ---The task with label and its dependsOn, resolved by the rules of VS Code
 ---and checked as task_line checks them. Nothing runs. A ${input:ID} needs
----its id in answers, else it is an error.
+---its id in answers, else it is an error. ${file} and the other editor
+---variables need an editor, else they are an error, as in task_line.
 ---@param root string project root
 ---@param label string
 ---@param answers table<string, string>? value of each input id
+---@param editor vscode_variables.Editor? the window of the start, see variables.current_editor
 ---@return vscode_launch.TaskPlan? plan, string? err
-function M.task_plan(root, label, answers)
+function M.task_plan(root, label, answers, editor)
   local tasks_file, err = tasks.required_tasks(root)
   if not tasks_file then
     return nil, err
   end
-  return tasks.task_plan(tasks_file, label, answers)
+  return tasks.task_plan(tasks_file, label, answers, editor)
 end
 
 ---The ids of ${input:ID} in the task with label and in its dependsOn

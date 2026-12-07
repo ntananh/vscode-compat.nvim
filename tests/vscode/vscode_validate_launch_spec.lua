@@ -82,7 +82,7 @@ local launch_project, lines = make_launch_project({
     -- The window of the start gives these, so they are not problems.
     node('good', {
       program = '${file}',
-      cwd = '${workspaceFolder}/${lineNumber}',
+      cwd = '${workspaceFolder}/${lineNumber}/${columnNumber}',
       env = { A = '${env:LV_SET}' },
     }),
     node('good_input', { program = '${input:port}' }),

@@ -11,7 +11,6 @@ local M = {}
 local is_object = loader.is_object
 local drop_nulls = loader.drop_nulls
 local read_json = loader.read_json
-local expand = variables.expand
 
 local VSCODE_DIR = loader.VSCODE_DIR
 local TASKS_FILE = workspace.TASKS_FILE
@@ -864,6 +863,21 @@ local function env_prefix(env, quote)
   return table.concat(words, ' ') .. ' '
 end
 
+-- With an editor, the variables of its window, such as ${file}, expand too,
+-- as in a start from nvim. With none, as in vtask, they stop the task.
+---@param root string
+---@param text string
+---@param field string name in the message
+---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
+---@return string? expanded, string? err
+local function expand(root, text, field, answers, editor)
+  if editor then
+    return variables.expand_in_editor(root, text, field, editor, answers)
+  end
+  return variables.expand(root, text, field, answers)
+end
+
 -- Adds an env object of task options to env, with
 -- variables expanded. A name in value replaces the same name in env.
 ---@param root string
@@ -871,8 +885,9 @@ end
 ---@param field string name in the message
 ---@param env table<string, string>
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return string? err
-local function add_env(root, value, field, env, answers)
+local function add_env(root, value, field, env, answers, editor)
   if value == nil then
     return nil
   end
@@ -886,7 +901,7 @@ local function add_env(root, value, field, env, answers)
     if type(text) ~= 'string' then
       return ('%s.%s must be a string'):format(field, name)
     end
-    local expanded, err = expand(root, text, field .. '.' .. name, answers)
+    local expanded, err = expand(root, text, field .. '.' .. name, answers, editor)
     if not expanded then
       return err
     end
@@ -1041,9 +1056,10 @@ end
 ---@param value vscode_launch.CommandString
 ---@param field string name in the message
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return vscode_launch.CommandString? expanded, string? err
-local function expand_command_string(root, value, field, answers)
-  local text, err = expand(root, command_value(value), field, answers)
+local function expand_command_string(root, value, field, answers, editor)
+  local text, err = expand(root, command_value(value), field, answers, editor)
   if not text then
     return nil, err
   end
@@ -1057,11 +1073,12 @@ end
 ---@param words string[]
 ---@param field string name in the message
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return string[]? expanded, string? err
-local function expand_all(root, words, field, answers)
+local function expand_all(root, words, field, answers, editor)
   local expanded = {}
   for _, word in ipairs(words) do
-    local text, err = expand(root, word, field, answers)
+    local text, err = expand(root, word, field, answers, editor)
     if not text then
       return nil, err
     end
@@ -1076,8 +1093,9 @@ end
 ---@param name vscode_launch.CommandString with variables expanded
 ---@param args vscode_launch.CommandString[] with variables expanded
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return string[]? argv, string? err
-local function shell_argv(root, command, name, args, answers)
+local function shell_argv(root, command, name, args, answers, editor)
   local default_shell = vim.env.SHELL ~= nil and vim.env.SHELL ~= '' and vim.env.SHELL
     or FALLBACK_SHELL
   local executable = default_shell
@@ -1089,14 +1107,14 @@ local function shell_argv(root, command, name, args, answers)
       shell_args = {}
     end
     local expanded_executable, err =
-      expand(root, shell.executable, 'options.shell.executable', answers)
+      expand(root, shell.executable, 'options.shell.executable', answers, editor)
     if not expanded_executable then
       return nil, err
     end
     executable = expanded_executable
   end
   if shell.args then
-    local expanded_args, err = expand_all(root, shell.args, 'options.shell.args', answers)
+    local expanded_args, err = expand_all(root, shell.args, 'options.shell.args', answers, editor)
     if not expanded_args then
       return nil, err
     end
@@ -1128,10 +1146,11 @@ end
 ---@param label string
 ---@param command vscode_launch.Command
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return vscode_launch.ResolvedCommand? resolved, string? err
-local function resolve_command(root, label, command, answers)
+local function resolve_command(root, label, command, answers, editor)
   local options = command.options or {}
-  local cwd, err = expand(root, options.cwd or DEFAULT_CWD, 'options.cwd', answers)
+  local cwd, err = expand(root, options.cwd or DEFAULT_CWD, 'options.cwd', answers, editor)
   if not cwd then
     return nil, ('task %s: %s'):format(label, err)
   end
@@ -1139,19 +1158,19 @@ local function resolve_command(root, label, command, answers)
     cwd = vim.fs.joinpath(root, cwd)
   end
   local env = {}
-  err = add_env(root, options.env, 'options.env', env, answers)
+  err = add_env(root, options.env, 'options.env', env, answers, editor)
   if err then
     return nil, ('task %s: %s'):format(label, err)
   end
   local name
-  name, err = expand_command_string(root, command.name, 'command', answers)
+  name, err = expand_command_string(root, command.name, 'command', answers, editor)
   if not name then
     return nil, ('task %s: %s'):format(label, err)
   end
   local args = {}
   for _, arg in ipairs(command.args or {}) do
     local expanded
-    expanded, err = expand_command_string(root, arg, 'args', answers)
+    expanded, err = expand_command_string(root, arg, 'args', answers, editor)
     if not expanded then
       return nil, ('task %s: %s'):format(label, err)
     end
@@ -1160,7 +1179,7 @@ local function resolve_command(root, label, command, answers)
 
   local argv
   if command.runtime == TASK_TYPE.SHELL then
-    argv, err = shell_argv(root, command, name, args, answers)
+    argv, err = shell_argv(root, command, name, args, answers, editor)
     if not argv then
       return nil, ('task %s: %s'):format(label, err)
     end
@@ -1225,8 +1244,9 @@ end
 ---@param chain table<string, true> labels from the first task to this one
 ---@param state vscode_launch.PlanState
 ---@param answers table<string, string>?
+---@param editor vscode_variables.Editor?
 ---@return vscode_launch.TaskPlan? plan, string? err
-local function task_plan_of(tasks_file, label, chain, state, answers)
+local function task_plan_of(tasks_file, label, chain, state, answers, editor)
   local task = tasks_file.by_label[label]
   if not task then
     return nil, ('task %s is not in %s'):format(label, TASKS_FILE)
@@ -1255,7 +1275,7 @@ local function task_plan_of(tasks_file, label, chain, state, answers)
     if dependency_task and dependency_task.is_background then
       return nil, ('task %s: dependency %s is isBackground'):format(label, dependency)
     end
-    local plan, err = task_plan_of(tasks_file, dependency, chain, state, answers)
+    local plan, err = task_plan_of(tasks_file, dependency, chain, state, answers, editor)
     if not plan then
       return nil, err
     end
@@ -1266,7 +1286,7 @@ local function task_plan_of(tasks_file, label, chain, state, answers)
   local resolved = nil
   if has_command(task.command) then
     local err
-    resolved, err = resolve_command(tasks_file.root, label, task.command, answers)
+    resolved, err = resolve_command(tasks_file.root, label, task.command, answers, editor)
     if not resolved then
       return nil, err
     end
@@ -1436,10 +1456,11 @@ end
 ---@param tasks_file vscode_launch.TasksFile
 ---@param label string
 ---@param answers table<string, string>? value of each input id, for ${input:ID}
+---@param editor vscode_variables.Editor? the window of the start, for ${file}; nil stops ${file}
 ---@return vscode_launch.TaskPlan? plan, string? err
-local function task_plan(tasks_file, label, answers)
+local function task_plan(tasks_file, label, answers, editor)
   local state = { nodes = {}, shared = false }
-  local plan, err = task_plan_of(tasks_file, label, {}, state, answers)
+  local plan, err = task_plan_of(tasks_file, label, {}, state, answers, editor)
   if not plan then
     return nil, err
   end
@@ -1489,6 +1510,8 @@ end
 ---@param label string
 ---@return string? line, string? err
 local function task_line(tasks_file, label)
+  -- vtask has no window, so ${file} and the other editor variables stop the
+  -- task.
   local plan, err = task_plan(tasks_file, label)
   if not plan then
     return nil, err
