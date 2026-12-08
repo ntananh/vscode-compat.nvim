@@ -494,7 +494,10 @@ Env, all required (a missing one fails the run):
 * `VSCODE_COMPAT_TSC`: the `tsc` file that the Chrome TSX spec runs.
 * `VSCODE_NEXT_NODE_MODULES`: the `node_modules` folder that holds `next`
   16 or later. The spec runs `next dev --webpack`, and older versions do
-  not have this flag.
+  not have this flag. The folder must also hold `typescript`,
+  `@types/react` and `@types/node`. The app of the spec has a
+  `route.ts`, so without them `next dev` tries to install them and
+  fails.
 * `VSCODE_COMPAT_VTASK_REPO`: the dotfiles repo that holds
   `scripts/vtask`.
 
