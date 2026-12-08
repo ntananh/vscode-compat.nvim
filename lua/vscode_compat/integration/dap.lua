@@ -51,6 +51,9 @@ local NATIVE_HOOK_ON = 'The native Overseer DAP hook is on. It does not see the 
 
 -- The on_close key of a member of a compound with stopAll.
 local STOP_ALL_KEY = LISTENER_KEY .. '.stop_all'
+-- The DAP requests that stop a session. A member that sends one stops the
+-- others of its compound with stopAll.
+local STOP_COMMANDS = { terminate = true, disconnect = true }
 
 -- The key of the listener and of on_close that stop the session which a
 -- serverReadyAction started. The session id makes it unique.
@@ -546,47 +549,19 @@ local function stop_member(session)
   session:disconnect({ terminateDebuggee = true })
 end
 
--- The compound of each session that runs in one with stopAll. An adapter
--- such as debugpy sends the terminated event before the answer to
--- terminate, so nvim-dap closes the session first. The entry must stay
--- after the close. The keys are weak, so the entry goes with the session.
----@type table<vscode_dap.Session, vscode_launch.CompoundGroup>
-local group_of_session = setmetatable({}, { __mode = 'k' })
-
--- Adds the session to its compound with stopAll. A member that a new start
--- of the compound adds after the stop is stopped too.
----@param session vscode_dap.Session
----@param group vscode_launch.CompoundGroup
-local function join_group(session, group)
-  if not group.stop_all then
-    return
-  end
-  if group.stopped then
-    vim.schedule(function()
-      stop_member(session)
-    end)
-    return
-  end
-  group.sessions[session.id] = session
-  group_of_session[session] = group
-  session.on_close[STOP_ALL_KEY] = function()
-    group.sessions[session.id] = nil
-  end
-end
-
 -- Stops the other members when the user stops one, as DebugCompoundRoot of
 -- VS Code does. A program that ends by itself sends no terminate or
 -- disconnect request, so the others keep running. A restart with a restart
 -- request does not count. nvim-dap restarts a session with no restart
 -- request by a terminate and a new run, so such a restart counts.
 ---@param session vscode_dap.Session
----@param request table? the arguments of the request
-local function on_stop_request(session, _, _, request)
-  local group = group_of_session[session]
-  if not group or group.stopped then
+---@param group vscode_launch.CompoundGroup
+---@param arguments table? the arguments of the request
+local function stop_others(session, group, arguments)
+  if group.stopped then
     return
   end
-  if request and request.restart == true then
+  if arguments and arguments.restart == true then
     return
   end
   group.stopped = true
@@ -596,6 +571,44 @@ local function on_stop_request(session, _, _, request)
       stop_member(member)
     end
   end)
+end
+
+-- The sessions that join_group has seen. The keys are weak, so the entry
+-- goes with the session.
+---@type table<vscode_dap.Session, true>
+local seen_by_group = setmetatable({}, { __mode = 'k' })
+
+-- Adds the session to its compound with stopAll. A member that a new start
+-- of the compound adds after the stop is stopped too. A second call for the
+-- same session does nothing.
+---@param session vscode_dap.Session
+---@param group vscode_launch.CompoundGroup
+local function join_group(session, group)
+  if not group.stop_all or seen_by_group[session] then
+    return
+  end
+  seen_by_group[session] = true
+  if group.stopped then
+    vim.schedule(function()
+      stop_member(session)
+    end)
+    return
+  end
+  group.sessions[session.id] = session
+  session.on_close[STOP_ALL_KEY] = function()
+    group.sessions[session.id] = nil
+  end
+  -- The stop counts when the request is sent. nvim-dap calls its request
+  -- listeners only when the adapter answers, and debugpy can send
+  -- terminated and exit with no answer to terminate. dap.terminate and
+  -- Session:disconnect send their request with session:request.
+  local send = session.request
+  session.request = function(self, command, arguments, on_result)
+    if STOP_COMMANDS[command] then
+      stop_others(self, group, arguments)
+    end
+    return send(self, command, arguments, on_result)
+  end
 end
 
 -- The checks, the compound preLaunchTask and the start of the members of a
@@ -708,7 +721,7 @@ function prepare_compound(root, name, editor)
 end
 
 -- Gives the session what its config asked for: the postDebugTask once,
--- when the session closes, the serverReadyAction and the compound.
+-- when the session closes, and the serverReadyAction.
 ---@param session vscode_dap.Session
 local function attach_session(session)
   local invocation = session.config[INVOCATION_FIELD]
@@ -740,7 +753,21 @@ local function attach_session(session)
       server_ready_hooks(session_starter(pending))
     )
   end
-  if pending.group then
+end
+
+-- Adds a member of a compound to its group when dap.run makes the session.
+-- The launch listener is too late: nvim-dap calls it when the adapter
+-- answers launch, and debugpy answers launch after the initialized event,
+-- so the user can stop the session before that. nvim-dap calls on_session
+-- for each change of the focused session too.
+---@param session vscode_dap.Session?
+local function join_new_session(_, session)
+  if not session then
+    return
+  end
+  local invocation = session.config[INVOCATION_FIELD]
+  local pending = invocation and pending_sessions[invocation]
+  if pending and pending.group then
     join_group(session, pending.group)
   end
 end
@@ -790,9 +817,7 @@ function M.setup(dap)
   for _, request in ipairs({ 'launch', 'attach' }) do
     dap.listeners.before[request][LISTENER_KEY] = attach_session
   end
-  for _, request in ipairs({ 'terminate', 'disconnect' }) do
-    dap.listeners.before[request][LISTENER_KEY] = on_stop_request
-  end
+  dap.listeners.on_session[LISTENER_KEY] = join_new_session
 end
 
 return M

@@ -493,8 +493,18 @@ local function fake_session(id, config)
   }
 end
 
+-- nvim-dap calls the on_session listeners when dap.run makes the session,
+-- before the adapter answers a request.
+---@param session table
+local function create_session(session)
+  for _, on_session in pairs(dap.listeners.on_session) do
+    on_session(nil, session)
+  end
+end
+
 ---@param session table
 local function start_session(session)
+  create_session(session)
   dap.listeners.before.launch[LISTENER_KEY](session, {})
 end
 
@@ -622,11 +632,14 @@ do
 
   -- stopAll, as in VS Code: a member that the user stops stops the other
   -- members, once. A program that ends by itself, or a restart, does not.
+  -- The request goes through session:request, as dap.terminate and
+  -- Session:disconnect send it. The fake never answers: debugpy can send
+  -- terminated and exit with no answer to terminate.
   ---@param session table
   ---@param command string
   ---@param arguments table?
   local function stop_request(session, command, arguments)
-    dap.listeners.before[command][LISTENER_KEY](session, nil, {}, arguments or {})
+    session:request(command, arguments or vim.empty_dict(), function() end)
   end
   local api = fake_session(101, first)
   local worker = fake_session(102, second)
@@ -643,17 +656,38 @@ do
   local worker2 = fake_session(104, prepare(runs[1].config))
   start_session(api2)
   start_session(worker2)
-  -- debugpy sends terminated before the answer to terminate, so nvim-dap
-  -- closes the session first.
-  close_session(api2)
   stop_request(api2, 'terminate')
+  close_session(api2)
   helpers.wait_for(function()
     return worker2.terminated == 1
   end, TASK_TIMEOUT_MS, 'stopAll did not stop the other member')
+  -- The terminate that the bridge sends to worker2, and a terminate that the
+  -- user sends after it, must not start a second stop. The counts include
+  -- the terminate of the user on each session.
   stop_request(worker2, 'terminate')
   close_session(worker2)
   vim.wait(50)
-  assert(api2.terminated == 0 and worker2.terminated == 1, 'stopAll stopped a member twice')
+  assert(api2.terminated == 1 and worker2.terminated == 2, 'stopAll stopped a member twice')
+
+  -- debugpy answers launch late, so the user can stop a member before the
+  -- answer to launch. The stop must stop the other members too.
+  runs = {}
+  local api4 = fake_session(106, prepare(configs.both))
+  local worker4 = fake_session(107, prepare(runs[1].config))
+  create_session(api4)
+  create_session(worker4)
+  stop_request(api4, 'terminate')
+  -- The answers to launch come after the stop. The second on_session call
+  -- for a member must not stop it a second time.
+  start_session(api4)
+  start_session(worker4)
+  close_session(api4)
+  helpers.wait_for(function()
+    return worker4.terminated >= 1
+  end, TASK_TIMEOUT_MS, 'a stop before the answer to launch did not stop the other member')
+  vim.wait(50)
+  assert(worker4.terminated == 1, 'stopAll stopped a member twice')
+  close_session(worker4)
 
   -- run_last runs the last config that went to dap.run, which is the last
   -- member that the bridge started. It must start the whole compound
@@ -665,7 +699,7 @@ do
   assert(again.name == 'api', 'run_last ran ' .. tostring(again.name) .. ', not the compound')
   assert(#runs == 1, 'run_last started ' .. #runs .. ' other members')
   assert(
-    vim.deep_equal(log_lines(log), { 'build', 'build', 'build' }),
+    vim.deep_equal(log_lines(log), { 'build', 'build', 'build', 'build' }),
     'run_last did not run the compound task: ' .. vim.inspect(log_lines(log))
   )
   local worker3 = fake_session(105, prepare(runs[1].config))
