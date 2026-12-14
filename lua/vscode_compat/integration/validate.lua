@@ -7,15 +7,14 @@ local M = {}
 
 local VALIDATE_TITLE = 'VscodeValidate'
 
--- The folder of the file in the window, or the working folder for a buffer
--- with no file.
----@return string
-local function search_dir()
+-- The file in the window, or nil for a buffer with no file.
+---@return string?
+local function window_file()
   local name = vim.api.nvim_buf_get_name(0)
   if vim.bo.buftype == '' and name ~= '' then
-    return vim.fn.fnamemodify(name, ':p:h')
+    return vim.fn.fnamemodify(name, ':p')
   end
-  return vim.fn.getcwd()
+  return nil
 end
 
 ---@param diagnostics vscode_launch.Diagnostic[]
@@ -43,7 +42,8 @@ end
 ---@param command { bang: boolean }? the arguments of the user command
 local function run(command)
   local vscode = require('vscode_compat')
-  local dir = search_dir()
+  local file = window_file()
+  local dir = vscode.search_dir(file)
   local checked = {}
   local items = {}
   local tasks_root = vscode.find_root(dir)
@@ -52,7 +52,7 @@ local function run(command)
     table.insert(checked, path)
     vim.list_extend(items, quickfix_items(vscode.validate(tasks_root), vscode.SEVERITY))
   end
-  local launch_root = vscode.find_root(dir, 'launch.json')
+  local launch_root = vscode.find_root(vscode.search_dir(file, 'launch.json'), 'launch.json')
   if launch_root then
     local path = vim.fs.joinpath(launch_root, '.vscode', 'launch.json')
     table.insert(checked, path)

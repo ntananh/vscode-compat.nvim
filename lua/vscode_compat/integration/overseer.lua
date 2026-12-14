@@ -123,16 +123,6 @@ local function notify_failure(err)
   vim.notify(err, vim.log.levels.ERROR, { title = NOTIFY_TITLE })
 end
 
--- The folder of the file in the window, else the cwd, as Overseer searches.
----@return string
-local function search_dir()
-  local name = vim.api.nvim_buf_get_name(0)
-  if vim.bo.buftype == '' and name ~= '' then
-    return vim.fn.fnamemodify(name, ':p:h')
-  end
-  return vim.fn.getcwd()
-end
-
 ---Starts the task with label of the project at root. Nothing starts when
 ---the task or one of its dependsOn cannot run. A task with ${input:ID} needs
 ---the values in answers, or it cannot run: start asks for them. A task with
@@ -215,7 +205,7 @@ function M.pick()
   -- The picker window takes the focus, so the window of ${file} is taken
   -- first.
   local editor = variables.current_editor()
-  local dir = search_dir()
+  local dir = vscode.search_dir(editor.file)
   local root = vscode.find_root(dir)
   if not root then
     notify_failure('no .vscode/tasks.json in ' .. dir .. ' or above')

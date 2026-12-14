@@ -75,6 +75,7 @@ function M.task_line(root, label)
 end
 
 M.find_root = workspace.find_root
+M.search_dir = workspace.search_dir
 
 ---The task with label and its dependsOn, resolved by the rules of VS Code
 ---and checked as task_line checks them. Nothing runs. A ${input:ID} needs

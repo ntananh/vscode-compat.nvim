@@ -161,6 +161,12 @@ setup (for example jdtls). The plugin does not register it.
     `.vscode/launch.json` in the quickfix list. It also lists each
     `${env:NAME}` that is not set.
 
+    The nearest file is at the folder of the current file or above it.
+    When the project of the cwd has a link in its root to the file, the
+    search starts at the cwd. So `.env` of a worktree, linked to the main
+    checkout and opened by its target, uses the worktree.
+    |vscode-compat.pick()| and the launch configs use the same rule.
+
     - For `launch.json`, it checks each configuration and compound as a
       start does.
     - It does not check a background `preLaunchTask` for its `endsPattern`

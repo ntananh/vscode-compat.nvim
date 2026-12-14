@@ -180,13 +180,6 @@ local function warn_native_hook_once()
   vim.notify(NATIVE_HOOK_ON, vim.log.levels.WARN, { title = NOTIFY_TITLE })
 end
 
--- The folder to search from: the file of the buffer, else the cwd.
----@param editor vscode_variables.Editor
----@return string
-local function search_dir(editor)
-  return editor.file and vim.fs.dirname(editor.file) or vim.fn.getcwd()
-end
-
 ---@param launch_file vscode_launch.LaunchFile
 ---@param name string
 ---@return vscode_launch.LaunchConfig?
@@ -778,7 +771,7 @@ end
 ---@return table[]
 function M.configs(bufnr)
   local editor = require('vscode_compat.variables').current_editor(bufnr)
-  local root = vscode.find_root(search_dir(editor), LAUNCH_FILE)
+  local root = vscode.find_root(vscode.search_dir(editor.file, LAUNCH_FILE), LAUNCH_FILE)
   if not root then
     return {}
   end
