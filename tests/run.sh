@@ -71,13 +71,20 @@ run_spec() {
   local skip_file="$2"
   local result
   result="$(mktemp "${TMPDIR:-/tmp}/nvim-spec.XXXXXX")"
+  # Each spec has its own cache. The Lua loader writes a cache file in 2
+  # steps, so a spec that reads a file while another spec writes it can
+  # load an empty chunk, and the module then becomes true.
+  local cache_dir
+  cache_dir="$(mktemp -d "${TMPDIR:-/tmp}/nvim-spec-cache.XXXXXX")"
 
   # -i NONE: a spec must not read or write the real shada. Its fixture
   # paths filled v:oldfiles, which the start screen lists.
   local rc=0
   SPEC_PATH="${spec}" SPEC_TESTS_DIR="${TESTS_DIR}" SPEC_RESULT="${result}" \
+    XDG_CACHE_HOME="${cache_dir}" \
     nvim --headless -i NONE -c 'lua dofile(vim.env.SPEC_TESTS_DIR .. "/runner.lua")' \
     || rc=$?
+  rm -r "${cache_dir}"
 
   local marker
   marker="$(head -n 1 "${result}")"
